@@ -6,6 +6,7 @@
  *  - Ventes Stripe et PayPal (toutes les heures)
  *  - Statistiques Instagram, pages Facebook et dépenses Publicités Meta (toutes les heures)
  *  - Statistiques YouTube (toutes les heures)
+ *  - Statistiques des sites qui ont leur propre mesure d'audience (ex. bayrati.com), toutes les heures
  *  - Synchronisation des données de l'application entre ordinateur et téléphone (Google Drive)
  *
  * Installation : voir collecteur/GUIDE.md. Tes clés secrètes se mettent dans
@@ -14,10 +15,11 @@
 
 const P = PropertiesService.getScriptProperties();
 const TZ = Session.getScriptTimeZone();
-const VERSION = 3;
+const VERSION = 4;
 const SHEETS = {
   Visites: ['ts', 'date', 'page', 'vid', 'type', 'source', 'medium', 'campaign'],
   VisitesJour: ['date', 'page', 'source', 'medium', 'campaign', 'visitors', 'clicks'],
+  Sites: ['date', 'page', 'source', 'medium', 'campaign', 'visitors', 'clicks'],
   Ventes: ['id', 'provider', 'account', 'date', 'amount', 'currency', 'description', 'status', 'fee', 'refunded', 'product'],
   Pubs: ['key', 'date', 'accountId', 'accountName', 'campaignId', 'campaignName', 'spend', 'impressions', 'clicks', 'linkClicks'],
   YouTube: ['channelId', 'channel', 'subscribers', 'channelViews', 'videoId', 'publishedAt', 'title', 'thumb', 'views', 'likes', 'comments'],
@@ -45,6 +47,7 @@ function chaqueHeure() {
   run('PayPal', fetchPaypal);
   if (P.getProperty('META_TOKEN')) { run('Instagram', fetchInstagram); run('Facebook', fetchFacebook); run('Publicités Meta', fetchAds); }
   if (P.getProperty('YT_KEY')) run('YouTube', fetchYouTube);
+  if (P.getKeys().some(k => /^SITE_/.test(k))) run('Sites', fetchSites);
   P.setProperty('LAST_RUN', new Date().toISOString());
 }
 function chaqueNuit() { run('Compactage', compact); run('Journal', trimJournal); }
@@ -181,6 +184,7 @@ function pull(since) {
   const visits = {};
   const add = r => { const k = r.slice(0, 5).join('|'); if (visits[k]) { visits[k][5] += +r[5] || 0; visits[k][6] += +r[6] || 0; } else visits[k] = [r[0], r[1], r[2], r[3], r[4], +r[5] || 0, +r[6] || 0]; };
   rows('VisitesJour').filter(r => r[0] >= since).forEach(add);
+  rows('Sites').filter(r => r[0] >= since).forEach(add);
   aggRaw(rows('Visites').filter(r => r[1] >= since)).forEach(add);
   const sales = rows('Ventes').filter(r => r[3] >= since).map(r => ({ id: r[0], provider: r[1], account: r[2], date: r[3], amount: +r[4] || 0, currency: r[5], description: r[6], status: r[7], fee: +r[8] || 0, refunded: +r[9] || 0, product: r[10] }));
   const ads = rows('Pubs').filter(r => r[1] >= since).map(r => ({ date: r[1], accountId: r[2], accountName: r[3], campaignId: r[4], campaignName: r[5], spend: +r[6] || 0, impressions: +r[7] || 0, clicks: +r[8] || 0, linkClicks: +r[9] || 0 }));
@@ -208,6 +212,7 @@ function accounts() {
     ig: Object.keys(ig).map(id => ({ id, username: ig[id] })),
     fb: JSON.parse(P.getProperty('FB_PAGES') || '[]').map(p => ({ id: p.id, name: p.name })),
     youtube: !!P.getProperty('YT_KEY'),
+    sites: keys.filter(k => /^SITE_/.test(k)).map(k => ({ name: k.slice(5), host: String(P.getProperty(k)).split('|')[0].replace(/^https?:\/\//, '').replace(/\/.*$/, '') })),
     yt: (function () { const m = {}; rows('YouTube').forEach(r => m[r[0]] = r[1]); return Object.keys(m).map(id => ({ id, name: m[id] })); })(),
   };
 }
@@ -357,23 +362,52 @@ function fetchYouTube() {
   if (out.length) x.getRange(2, 1, out.length, SHEETS.YouTube.length).setValues(out.map(r => r.map(String)));
 }
 
+/* ====================== Sites avec leur propre mesure d'audience ====================== */
+/* Propriété SITE_NOM = "https://monsite.com|clé" : le site expose /api/myboard (totaux par jour, page et source, sans donnée personnelle). */
+function fetchSites() {
+  const out = [], errs = [];
+  P.getKeys().filter(k => /^SITE_/.test(k)).forEach(k => {
+    const parts = String(P.getProperty(k)).split('|'), base = parts[0].replace(/\/+$/, ''), key = parts[1];
+    const first = !P.getProperty('SITEDONE_' + k);
+    const since = first ? '2000-01-01' : day(new Date(Date.now() - 3 * 86400000));
+    try {
+      const r = UrlFetchApp.fetch(base + '/api/myboard?since=' + since, { headers: { Authorization: 'Bearer ' + key }, muteHttpExceptions: true });
+      const j = JSON.parse(r.getContentText() || '{}');
+      if (!j.ok) throw new Error(j.error || ('Réponse ' + r.getResponseCode()));
+      out.push({ host: j.host, since: j.since || since, rows: j.rows || [] });
+      P.setProperty('SITEDONE_' + k, '1');
+    } catch (e) { errs.push(k.slice(5) + ' : ' + e.message); }
+  });
+  if (out.length) {
+    const drop = r => out.some(o => r[0] >= o.since && String(r[1]).indexOf(o.host + '/') === 0);
+    const all = rows('Sites').filter(r => !drop(r));
+    out.forEach(o => o.rows.forEach(r => all.push([r[0], clean(r[1], 300), clean(r[2], 60), clean(r[3], 60), clean(r[4], 120), String(+r[5] || 0), String(+r[6] || 0)])));
+    const x = sh('Sites'), n = SHEETS.Sites.length;
+    if (x.getLastRow() > 1) x.getRange(2, 1, x.getLastRow() - 1, n).clearContent();
+    if (all.length) x.getRange(2, 1, all.length, n).setValues(all.map(r => r.map(String)));
+  }
+  if (errs.length) throw new Error(errs.join(' · '));
+}
+
 /* ====================== Clés saisies depuis l'application ====================== */
 /* Les clés restent ici, dans les Propriétés du script : l'application ne les garde pas et ne peut pas les relire. */
-const SECRET_NAME = /^(STRIPE_[A-Z0-9_]{1,30}|PAYPAL_[A-Z0-9_]{1,30}|META_TOKEN|YT_KEY|YT_CHANNELS)$/;
+const SECRET_NAME = /^(STRIPE_[A-Z0-9_]{1,30}|PAYPAL_[A-Z0-9_]{1,30}|SITE_[A-Z0-9_]{1,30}|META_TOKEN|YT_KEY|YT_CHANNELS)$/;
 function setSecret(b) {
   const name = String(b.name || '').toUpperCase();
   if (!SECRET_NAME.test(name)) throw new Error('Nom de clé non autorisé');
+  if (/^SITE_/.test(name)) P.deleteProperty('SITEDONE_' + name);
   if (b.remove) { P.deleteProperty(name); if (name === 'META_TOKEN') P.deleteProperty('FB_PAGES'); return { ok: true, accounts: accounts() }; }
   const v = String(b.value || '').trim();
   if (!v || v.length > 2000) throw new Error('Clé vide ou trop longue');
   if (/^STRIPE_/.test(name) && !/^(rk|sk)_(live|test)_/.test(v)) throw new Error('Une clé Stripe commence par rk_live_ (clé restreinte)');
   if (/^PAYPAL_/.test(name) && v.indexOf(':') < 1) throw new Error('Format attendu : IDENTIFIANT_CLIENT:SECRET');
+  if (/^SITE_/.test(name) && !/^https:\/\/[^|\s]+\|\S{24,}$/.test(v)) throw new Error('Format attendu : https://monsite.com|CLÉ');
   P.setProperty(name, v);
   return { ok: true, accounts: accounts() };
 }
 /* Teste une source tout de suite et renvoie l'erreur précise s'il y en a une */
 function testSource(src, since) {
-  const fns = { stripe: fetchStripe, paypal: fetchPaypal, meta: function () { fetchInstagram(); fetchFacebook(); fetchAds(); }, youtube: fetchYouTube };
+  const fns = { sites: fetchSites, stripe: fetchStripe, paypal: fetchPaypal, meta: function () { fetchInstagram(); fetchFacebook(); fetchAds(); }, youtube: fetchYouTube };
   const before = rows('Journal').length;
   if (!fns[src]) throw new Error('Source inconnue');
   let error = null;

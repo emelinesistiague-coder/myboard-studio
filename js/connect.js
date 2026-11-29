@@ -48,7 +48,7 @@ CX.test = async source => {
   await CX.ingest(res);
   return res;
 };
-CX.LATEST = 3; // version du code du collecteur attendue par l'application
+CX.LATEST = 4; // version du code du collecteur attendue par l'application
 
 /* Écrit seulement si quelque chose a réellement changé (évite le bruit de synchronisation) */
 const strip = o => JSON.stringify(o, (k, v) => (k === 'updatedAt' || k === 'createdAt' || k === '_s') ? undefined : v);

@@ -141,8 +141,8 @@ function keyBody(src, acc) {
 }
 const rm = (name, label) => `<div style="text-align:right;margin:-2px 0 6px"><button class="btn sm ghost danger" data-act="cxRemoveKey" data-name="${name}">${esc(label || 'Retirer')}</button></div>`;
 function siteBody(cache) {
-  const s = siteStats(cache);
-  return `${s.length ? `<div class="cx-connected"><div class="small muted" style="margin-bottom:6px">Sites qui envoient leurs visites (30 derniers jours)</div><div class="rows">${s.slice(0, 8).map(h => { const top = Object.entries(h.src).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k} ${Math.round(v / (h.v || 1) * 100)} %`).join(' · '); return `<div class="row"><div class="grow"><b style="font-weight:500">${esc(h.host)}</b><div class="small muted">${esc(top)}</div></div><b>${App.num(h.v)}</b><span class="small muted">visiteurs</span></div>`; }).join('')}</div></div>` : ''}
+  const s = siteStats(cache), direct = ((cache && cache.accounts) || {}).sites || [];
+  return `${direct.length ? `<p class="small" style="margin-top:0">${ic('check')} Relié directement à la mesure d’audience de ${direct.map(d => `<b>${esc(d.host)}</b>`).join(', ')} : rien à coller sur ce site.</p>` : ''}${s.length ? `<div class="cx-connected"><div class="small muted" style="margin-bottom:6px">Sites qui envoient leurs visites (30 derniers jours)</div><div class="rows">${s.slice(0, 8).map(h => { const top = Object.entries(h.src).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k} ${Math.round(v / (h.v || 1) * 100)} %`).join(' · '); return `<div class="row"><div class="grow"><b style="font-weight:500">${esc(h.host)}</b><div class="small muted">${esc(top)}</div></div><b>${App.num(h.v)}</b><span class="small muted">visiteurs</span></div>`; }).join('')}</div></div>` : ''}
     <ol class="cx-mini-steps"><li>Copie ton code de suivi :<div class="cx-actions"><button class="btn sm primary" data-act="cxCopySnippet">${ic('dl')} Copier le code de suivi</button></div></li>
       <li>Colle-le une seule fois dans l’en-tête de ton site :
         <div class="cx-where">
