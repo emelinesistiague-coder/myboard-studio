@@ -156,6 +156,7 @@ App.render = () => {
   const main = $('#main');
   if (!App.companies({ archived: true }).length && App.state.view !== 'settings') { App.renderSidebar(); main.innerHTML = App.onboarding(); return; }
   if (App.scope() !== 'all' && !App.company(App.scope())) App.state.company = 'all';
+  App.brand.apply();
   App.renderSidebar();
   const v = App.views[App.state.view] || App.views.dashboard;
   const y = window.scrollY, same = App._lastView === App.state.view;

@@ -6,6 +6,7 @@ App.COLORS = { gris: "#8a87a0", sable: "#c08a3e", jaune: "#e0a100", orange: "#f2
 App.OLD_COLORS = { "#8a847b": "#8a87a0", "#a88b5a": "#c08a3e", "#c39a1e": "#e0a100", "#cf7434": "#f2784b", "#bf4f3d": "#e5484d", "#c2557f": "#d9549a", "#7a58b3": "#7c5cf5", "#4570b2": "#2f7fe0", "#2f8f8a": "#0fa5a0", "#4c8752": "#14a06f",
   "#3d5a4c": "#6c4cf1", "#9a5b3f": "#f2784b", "#4a5f8a": "#2f7fe0", "#8a4f6d": "#d9549a", "#6b6a3a": "#e0a100", "#3f7a85": "#0fa58a", "#7a4a3a": "#e5484d", "#555": "#8a87a0" };
 App.COMPANY_COLORS = ["#6c4cf1", "#f2784b", "#0fa58a", "#d9549a", "#2f7fe0", "#e0a100", "#e5484d", "#8a87a0"];
+App.PALETTE = () => [...new Set(App.COMPANY_COLORS.concat(Object.values(App.COLORS)))];
 App.PRIORITIES = [
   { id: 'high', label: 'Haute', color: App.COLORS.rouge },
   { id: 'mid', label: 'Moyenne', color: App.COLORS.jaune },

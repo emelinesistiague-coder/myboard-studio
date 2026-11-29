@@ -176,7 +176,7 @@ App.SCHEMAS = {
     label: () => 'Entreprise', titleKey: 'name',
     fields: [
       { k: 'logo', label: 'Logo', t: 'cover', side: 1, square: 1 },
-      { k: 'color', label: 'Couleur', t: 'color', full: 1 },
+      { k: 'color', label: 'Identité visuelle', t: 'brand', full: 1 },
       { k: 'description', label: 'Description / activité', t: 'textarea', full: 1, rows: 3 },
       { k: 'siret', label: 'SIRET / identifiant', t: 'text' },
       { k: 'legal', label: 'Forme juridique', t: 'text', ph: 'Micro-entreprise, SASU…' },
@@ -254,7 +254,18 @@ function fieldHTML(f, d) {
       return wrap(`<select class="input" data-k="${f.k}" ${f.rerender ? 'data-rr="1"' : ''}>${opts.map(o => `<option value="${esc(o.id)}" ${String(o.id) === String(v ?? '') ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`);
     }
     case 'seg': return wrap(`<div class="seg">${f.opts.map(o => `<button type="button" class="${v === o.id ? 'on' : ''}" data-seg="${f.k}" data-v="${o.id}">${esc(o.label)}</button>`).join('')}</div>`);
-    case 'color': return wrap(`<div class="swatches">${App.COMPANY_COLORS.concat(Object.values(App.COLORS)).map(c => `<button type="button" class="sw ${v === c ? 'on' : ''}" style="--c:${c}" data-color="${f.k}" data-v="${c}"></button>`).join('')}</div>`);
+    case 'color': return wrap(`<div class="swatches">${App.PALETTE().map(c => `<button type="button" class="sw ${v === c ? 'on' : ''}" style="--c:${c}" data-color="${f.k}" data-v="${c}"></button>`).join('')}</div>`);
+    case 'brand': {
+      const c1 = d.color || App.COMPANY_COLORS[0], c2 = d.color2 || '', auto = App.brand.auto2(c1);
+      const sws = (k, cur, def) => App.PALETTE().map(c => `<button type="button" class="sw ${cur === c ? 'on' : ''}" style="--c:${c}" data-color="${k}" data-v="${c}"></button>`).join('')
+        + `<label class="sw sw-pick ${cur && !App.PALETTE().includes(cur) ? 'on' : ''}" title="Choisir une couleur exacte (code couleur de ta charte)" style="--c:${cur || def}">${ic('plus')}<input type="color" value="${cur || def}" data-colorpick="${k}"></label>`;
+      return `<div class="field full"><label>${esc(L)}</label>
+        <div class="brand-preview" style="--b1:${c1};--b2:${c2 || auto}"><span>${esc(d.name || 'Mon entreprise')}</span><i></i><i></i></div>
+        <div class="brand-row"><span class="small muted">Couleur principale</span><div class="swatches">${sws('color', c1, c1)}</div></div>
+        <div class="brand-row"><span class="small muted">Couleur secondaire</span><div class="swatches"><button type="button" class="sw-auto ${!c2 ? 'on' : ''}" data-color="color2" data-v="">Auto</button>${sws('color2', c2, auto)}</div></div>
+        <div class="brand-actions">${d.logo ? `<button type="button" class="btn sm" data-ed="logoColors">${ic('star')} Prendre les couleurs du logo</button>` : `<span class="small muted">Ajoute ton logo : l’application reprendra ses couleurs.</span>`}</div>
+        <div class="small muted">Quand tu es sur cette entreprise, toute l’application prend ces couleurs.</div></div>`;
+    }
     case 'cover': return `<div><label class="cover-box" style="${f.square ? 'width:96px;aspect-ratio:1' : ''}">${v ? `<img data-file="${v}" alt="">` : `<span>${ic('ul')}<br>${esc(L)}</span>`}<input type="file" accept="image/*" hidden data-cover="${f.k}"></label>${v ? `<button class="btn sm ghost" data-ed="rmcover" data-k="${f.k}" style="margin-top:4px">Retirer</button>` : ''}</div>`;
     case 'files': return wrap(`<div class="files" data-files="${f.k}">${(v || []).map(id => `<div class="file-item">${ic('clip')}<a data-file="${id}" data-fname="${id}" target="_blank" download>Fichier…</a><button class="iconbtn" data-ed="rmfile" data-k="${f.k}" data-id="${id}">${ic('x')}</button></div>`).join('')}
       <label class="btn sm" style="align-self:flex-start">${ic('clip')} Joindre un fichier<input type="file" multiple hidden data-addfiles="${f.k}"></label></div>`);
@@ -304,8 +315,11 @@ function bindEditor(d) {
   d.querySelectorAll('[data-file][data-fname]').forEach(async a => { const m = await App.fileMeta(a.dataset.file); if (m) { a.textContent = `${m.name} · ${Math.round(m.size / 1024)} Ko`; a.download = m.name; } });
   d.addEventListener('click', onEdClick);
   d.querySelectorAll('[data-cover]').forEach(inp => inp.addEventListener('change', async () => {
-    const f = inp.files[0]; if (!f) return; const rec = await App.saveFile(f, { maxSide: 1200 }); dr[inp.dataset.cover] = rec.id; App.renderEditor();
+    const f = inp.files[0]; if (!f) return; const rec = await App.saveFile(f, { maxSide: 1200 }); dr[inp.dataset.cover] = rec.id;
+    if (App.ed.coll === 'companies' && inp.dataset.cover === 'logo') await logoColors(dr, true);
+    App.renderEditor();
   }));
+  d.querySelectorAll('[data-colorpick]').forEach(inp => inp.addEventListener('change', () => { dr[inp.dataset.colorpick] = inp.value; App.renderEditor(); }));
   d.querySelectorAll('[data-addfiles]').forEach(inp => inp.addEventListener('change', async () => {
     const k = inp.dataset.addfiles; dr[k] = dr[k] || [];
     for (const f of inp.files) { if (f.size > 200 * 1024 * 1024) { App.toast(`${f.name} est trop volumineux (200 Mo max)`); continue; } const rec = await App.saveFile(f); dr[k].push(rec.id); }
@@ -324,6 +338,15 @@ function bindEditor(d) {
   if (sa) sa.addEventListener('keydown', e => { if (e.key === 'Enter' && sa.value.trim()) { e.preventDefault(); dr.subtasks = dr.subtasks || []; dr.subtasks.push({ title: sa.value.trim(), done: false }); App.renderEditor(); const n = $('.drawer [data-stadd]'); n && n.focus(); } });
   d.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); App.saveEditor(); } });
 }
+/* Reprend les couleurs du logo de l'entreprise */
+async function logoColors(dr, quiet) {
+  try {
+    const p = await App.brand.fromLogo(dr.logo);
+    if (!p) { if (!quiet) App.toast('Aucune couleur trouvée dans ce logo'); return; }
+    dr.color = p.color; dr.color2 = p.color2 || '';
+    App.toast(p.neutral ? 'Logo sans couleur vive : sa teinte principale a été reprise' : 'Couleurs reprises du logo, tu peux les ajuster');
+  } catch (e) { if (!quiet) App.toast('Impossible de lire ce logo'); }
+}
 function onRerender(k) {
   const dr = App.ed.draft;
   if (k === 'funnelId' && App.ed.coll === 'funnelStats') { const fu = App.get('funnels', dr.funnelId); if (fu) dr.companyId = fu.companyId; dr.visitors = {}; }
@@ -339,6 +362,7 @@ function onEdClick(e) {
   const col = e.target.closest('[data-color]'); if (col) { dr[col.dataset.color] = col.dataset.v; App.renderEditor(); return; }
   const b = e.target.closest('[data-ed]'); if (!b) return;
   const a = b.dataset.ed;
+  if (a === 'logoColors') { logoColors(dr).then(() => App.renderEditor()); return; }
   if (a === 'close') App.closeEditor();
   if (a === 'cancel') App.closeEditor(true);
   if (a === 'save') App.saveEditor();

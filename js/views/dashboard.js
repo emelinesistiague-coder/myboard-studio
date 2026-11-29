@@ -40,7 +40,7 @@ V.bars = rows => {
   const every = n > 12 ? 2 : 1;
   const groups = rows.map((r, i) => {
     const cx = L + i * gw + gw / 2;
-    return `<g class="vcol" ${tip(`<b>${esc(App.cap(D.month(r.month)))}</b><div><i style="background:var(--s1)"></i>Chiffre d’affaires<span>${eur(r.revenue)}</span></div><div><i style="background:var(--s2)"></i>Dépenses<span>${eur(r.expense)}</span></div><div class="sep">Résultat<span>${eur(r.result)}</span></div>`)}>
+    return `<g class="vcol" ${tip(`<b>${esc(App.cap(D.month(r.month)))}</b><div><i style="background:var(--c-rev)"></i>Chiffre d’affaires<span>${eur(r.revenue)}</span></div><div><i style="background:var(--c-exp)"></i>Dépenses<span>${eur(r.expense)}</span></div><div class="sep">Résultat<span>${eur(r.result)}</span></div>`)}>
       <rect class="vhit" x="${L + i * gw + 2}" y="${T}" width="${gw - 4}" height="${H - T - B}" rx="8"/>
       ${bar(cx - bw - 1.5, r.revenue, 'vb1')}${bar(cx + 1.5, r.expense, 'vb2')}
       ${i % every === 0 ? `<text class="vaxis" x="${cx}" y="${H - 8}" text-anchor="middle">${esc(mlabel(r.month))}</text>` : ''}</g>`;
@@ -141,7 +141,7 @@ App.views.dashboard = {
         <div class="hero sp-5" data-act="goFinance">
           <div class="hero-top"><span class="hero-label">${ic('euro')} Chiffre d’affaires · ${esc(r.label)}</span>${deltaPill(cur.revenue, prev.revenue)}</div>
           <div class="hero-value">${eur(cur.revenue)}</div>
-          <div class="hero-spark">${V.spark(spark, { w: 400, h: 80 })}</div>
+          <div class="hero-spark">${V.spark(spark, { w: 400, h: 80, color: 'currentColor' })}</div>
           <div class="hero-foot"><div><span>Résultat</span><b>${eur(cur.result)}</b></div><div><span>Marge</span><b>${margin === null ? '—' : margin + ' %'}</b></div><div><span>12 derniers mois</span><b>${eur(spark.reduce((s, v) => s + v, 0))}</b></div></div>
         </div>
 
@@ -154,7 +154,7 @@ App.views.dashboard = {
 
         <div class="card sp-8">
           <div class="card-head"><div><h3>Chiffre d’affaires et dépenses</h3><div class="small muted">par mois</div></div>
-            <div class="legend2"><span><i style="background:var(--s1)"></i>Chiffre d’affaires</span><span><i style="background:var(--s2)"></i>Dépenses</span></div></div>
+            <div class="legend2"><span><i style="background:var(--c-rev)"></i>Chiffre d’affaires</span><span><i style="background:var(--c-exp)"></i>Dépenses</span></div></div>
           ${hasMoney ? V.bars(rows) : `<div class="empty-viz">${ic('euro')}<b>Pas encore de chiffres</b><span>Ajoute un revenu ou une dépense avec le bouton +, ou connecte Stripe et PayPal dans Paramètres → Connexions.</span></div>`}
         </div>
 
