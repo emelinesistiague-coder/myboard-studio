@@ -5,7 +5,7 @@ App.state.setTab = 'companies';
 App.views.settings = {
   render() {
     const tab = App.state.setTab;
-    const tabs = [['companies', 'Entreprises'], ['custom', 'Statuts & catégories'], ['fiscal', 'Fiscalité & dons'], ['connect', 'Connexions'], ['data', 'Données & sauvegarde']];
+    const tabs = [['companies', 'Entreprises'], ['custom', 'Statuts & catégories'], ['fiscal', 'Fiscalité & dons'], ['data', 'Données & sauvegarde']];
     let body = '';
     if (!App.companies({ archived: true }).length && tab !== 'data' && tab !== 'connect') body = App.onboarding();
     else body = { companies: companiesTab, custom: customTab, fiscal: fiscalTab, connect: App.connectTab, data: dataTab }[tab]();

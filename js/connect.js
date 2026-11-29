@@ -24,17 +24,31 @@ CX.pull = async ({ refresh } = {}) => {
   try {
     const since = c.lastPull ? D.add(c.lastPull, -3) : '2000-01-01';
     const res = await CX.call(refresh ? 'refresh' : 'pull', { since });
-    const cache = await CX.loadCache();
-    res.visits.forEach(v => { cache.visits[v.slice(0, 5).join('|')] = v; });
-    res.sales.forEach(s => { cache.sales[s.id] = s; });
-    res.ads.forEach(a => { cache.ads[a.date + '|' + a.campaignId] = a; });
-    cache.ig = res.ig || []; cache.accounts = res.accounts; cache.errors = res.errors || []; cache.lastRun = res.lastRun;
-    await CX.saveCache();
-    c.lastPull = res.today; c.lastPullAt = Date.now(); c.error = null; App.saveMeta();
-    CX.apply();
+    await CX.ingest(res);
+    c.error = null; App.saveMeta();
   } catch (e) { c.error = String(e.message || e); App.saveMeta(); console.warn(e); }
   finally { CX.busy = false; if (App.state.view === 'settings') App.render(); }
 };
+
+CX.ingest = async res => {
+  const cache = await CX.loadCache(), c = cfg();
+  (res.visits || []).forEach(v => { cache.visits[v.slice(0, 5).join('|')] = v; });
+  (res.sales || []).forEach(s => { cache.sales[s.id] = s; });
+  (res.ads || []).forEach(a => { cache.ads[a.date + '|' + a.campaignId] = a; });
+  cache.ig = res.ig || []; cache.yt = res.yt || []; cache.fb = res.fb || [];
+  cache.accounts = res.accounts; cache.errors = res.errors || []; cache.lastRun = res.lastRun;
+  if (res.version) CX.version = res.version;
+  await CX.saveCache();
+  c.lastPull = res.today; c.lastPullAt = Date.now(); App.saveMeta();
+  CX.apply();
+};
+/* Teste une source tout de suite (après avoir collé une clé) */
+CX.test = async source => {
+  const c = cfg(), res = await CX.call('test', { source, since: c.lastPull ? D.add(c.lastPull, -3) : '2000-01-01' });
+  await CX.ingest(res);
+  return res;
+};
+CX.LATEST = 3; // version du code du collecteur attendue par l'application
 
 /* Écrit seulement si quelque chose a réellement changé (évite le bruit de synchronisation) */
 const strip = o => JSON.stringify(o, (k, v) => (k === 'updatedAt' || k === 'createdAt' || k === '_s') ? undefined : v);
@@ -158,6 +172,22 @@ CX.apply = () => {
     });
   });
 
+  /* 4 bis. YouTube → publications (vidéos reliées, statistiques à jour) */
+  (cache.yt || []).forEach(ch => {
+    const cid = CX.companyFor('yt', ch.id); if (!cid) { CX.unassigned++; return; }
+    const ytn = App.networkList(cid).find(n => /youtube/i.test(n.label)); if (!ytn) return;
+    const pub = App.statusList('post', cid).find(x => x.published) || App.statusList('post', cid).slice(-1)[0];
+    (ch.videos || []).forEach(v => {
+      const dt = new Date(v.publishedAt); if (isNaN(dt)) return;
+      const date = D.iso(dt), time = dt.toTimeString().slice(0, 5);
+      const live = { ytId: v.id, igPermalink: 'https://youtu.be/' + v.id, igStats: { views: v.views, likes: v.likes, comments: v.comments, at: cache.lastRun || null }, coverUrl: v.thumb || '' };
+      let p = App.list('posts', x => x.ytId === v.id)[0];
+      if (!p) p = App.list('posts', x => !x.ytId && x.companyId === cid && x.network === ytn.id && x.date === date).sort((a, b) => a.createdAt - b.createdAt)[0];
+      if (p) { keep.add(p.id); if (putIfChanged('posts', Object.assign({ id: p.id }, live, p.ytId ? {} : { status: pub.id }))) changed++; }
+      else put('posts', Object.assign({ id: 'auto-yt-' + v.id, companyId: cid, network: ytn.id, date, time, status: pub.id, title: (v.title || 'Vidéo YouTube').slice(0, 90), auto: true }, live));
+    });
+  });
+
   /* 5. Retire les éléments automatiques devenus obsolètes (jamais ceux saisis à la main) */
   ['funnelStats', 'transactions'].forEach(coll => [...App.data[coll].values()].forEach(o => { if (o.auto && String(o.id).startsWith('auto-') && !keep.has(o.id)) { App.data[coll].delete(o.id); DB.del(coll, o.id); changed++; } }));
   if (changed) { App.render(); CX.scheduleSync(); }
@@ -167,8 +197,9 @@ CX.apply = () => {
 /* ---------- Synchronisation entre appareils ---------- */
 const derived = (coll, o) => o && o.auto && (coll === 'funnelStats' || coll === 'transactions'); // recalculés sur chaque appareil
 CX.sync = async () => {
-  if (!App.collectorOn() || CX.syncing || !navigator.onLine) return;
-  CX.syncing = true; const c = cfg(), started = Date.now();
+  if (!App.collectorOn() || !navigator.onLine) return;
+  if (CX.syncing) { CX.again = true; return; } // une modification pendant l'envoi : on renverra juste après
+  CX.syncing = true; CX.pending = false; CX.badge(); const c = cfg(), started = Date.now();
   try {
     const items = {};
     COLLS.forEach(coll => { const l = [...App.data[coll].values()].filter(o => (o.updatedAt || 0) > (c.lastPush || 0) && !derived(coll, o)); if (l.length) items[coll] = l; });
@@ -182,10 +213,14 @@ CX.sync = async () => {
     (res.purged || []).forEach(id => COLLS.forEach(coll => { if (App.data[coll].has(id)) { App.data[coll].delete(id); DB.del(coll, id); n++; } }));
     c.lastSync = res.now; c.lastPush = started; c.lastSyncAt = Date.now(); c.purgedPending = (c.purgedPending || []).filter(id => !purged.includes(id)); c.syncError = null;
     App.saveMeta();
-    if (n) { App.migrateCompanies(); if (CX.cache) CX.apply(); App.render(); }
+    if (n) { App.migrateCompanies(); if (CX.cache) CX.apply(); App.render(); CX.lastRemote = Date.now(); }
     await CX.uploadFiles(new Set(res.files || []));
   } catch (e) { c.syncError = String(e.message || e); App.saveMeta(); console.warn(e); }
-  finally { CX.syncing = false; if (App.state.view === 'settings') App.render(); }
+  finally {
+    CX.syncing = false; CX.badge();
+    if (CX.again) { CX.again = false; CX.sync(); }
+    if (App.state.view === 'connections') App.render();
+  }
 };
 /* Envoie les pièces jointes et visuels (10 Mo max chacun) pour les retrouver sur l'autre appareil */
 CX.uploadFiles = async serverSet => {
@@ -214,7 +249,7 @@ App.fileURL = async id => {
 };
 App.fileMeta = async id => (await DB.get('files', id)) || (App.collectorOn() ? (await App.fileURL(id), DB.get('files', id)) : null);
 
-CX.scheduleSync = () => { if (!App.collectorOn()) return; clearTimeout(CX.timer); CX.timer = setTimeout(CX.sync, 4000); };
+CX.scheduleSync = () => { if (!App.collectorOn()) return; CX.pending = true; CX.badge(); clearTimeout(CX.timer); CX.timer = setTimeout(CX.sync, 1200); };
 /* Chaque modification locale déclenche une synchronisation discrète */
 const basePut = App.put;
 App.put = (coll, obj, opts) => { const r = basePut(coll, obj, opts); CX.scheduleSync(); return r; };
@@ -233,6 +268,7 @@ CX.start = async () => {
   await CX.loadCache(); CX.apply();
   CX.sync(); CX.pull();
   setInterval(() => CX.sync(), 5 * 60 * 1000);
+  CX.live();
   setInterval(() => CX.pull(), 30 * 60 * 1000);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
@@ -242,6 +278,41 @@ CX.start = async () => {
   });
   window.addEventListener('online', () => { CX.sync(); CX.pull(); });
 };
+/* Les autres appareils voient un changement en quelques secondes :
+   tant que l'appli est ouverte, elle demande au collecteur « quoi de neuf ? » (une réponse minuscule),
+   et ne lance une vraie synchronisation que si quelque chose a changé. */
+CX.live = () => {
+  if (CX.liveOn) return; CX.liveOn = true;
+  let lastAct = Date.now(), busy = false;
+  ['pointerdown', 'keydown', 'focus'].forEach(e => window.addEventListener(e, () => { lastAct = Date.now(); }, { passive: true }));
+  const tick = async () => {
+    const idle = Date.now() - lastAct > 10 * 60 * 1000;
+    setTimeout(tick, idle ? 30000 : 5000);
+    if (busy || !App.collectorOn() || !navigator.onLine || document.visibilityState !== 'visible' || CX.syncing) return;
+    busy = true;
+    try {
+      if (CX.legacy) { if (Date.now() - (cfg().lastSyncAt || 0) > 60000) await CX.sync(); return; }
+      const r = await CX.call('stamp');
+      if (r.version) CX.version = r.version;
+      CX.online = true;
+      if ((r.stamp || 0) > (cfg().lastSync || 0)) await CX.sync();
+    } catch (e) { if (/inconnue/i.test(e.message)) CX.legacy = true; else CX.online = false; CX.badge(); }
+    finally { busy = false; }
+  };
+  setTimeout(tick, 3000);
+};
+/* Petit indicateur d'état dans la barre latérale */
+CX.status = () => {
+  if (!App.collectorOn()) return { cls: 'off', label: 'Appareils non reliés' };
+  const c = cfg();
+  if (!navigator.onLine) return { cls: 'warn', label: 'Hors ligne · enregistré ici' };
+  if (c.syncError && !CX.syncing) return { cls: 'err', label: 'Synchronisation en erreur' };
+  if (CX.syncing || CX.pending) return { cls: 'busy', label: 'Synchronisation…' };
+  return { cls: 'ok', label: 'Synchronisé' + (c.lastSyncAt ? ' · ' + new Date(c.lastSyncAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '') };
+};
+CX.badge = () => { const el = document.getElementById('sync-badge'); if (!el) return; const st = CX.status(); el.className = 'sync-badge ' + st.cls; el.querySelector('span').textContent = st.label; };
+window.addEventListener('offline', () => CX.badge());
+
 CX.connectLink = () => { const c = cfg(); return location.origin + location.pathname + '#connect=' + encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify([c.url, c.key]))))); };
 
 /* Code de suivi à coller dans Systeme.io : compte les visites et retient la source (UTM ou site d'origine) */

@@ -4,7 +4,8 @@
  * Rôle : récupérer automatiquement tes données et les tenir prêtes pour l'application.
  *  - Visites des pages de tes tunnels (code de suivi à coller dans Systeme.io)
  *  - Ventes Stripe et PayPal (toutes les heures)
- *  - Statistiques Instagram et dépenses Publicités Meta (toutes les heures)
+ *  - Statistiques Instagram, pages Facebook et dépenses Publicités Meta (toutes les heures)
+ *  - Statistiques YouTube (toutes les heures)
  *  - Synchronisation des données de l'application entre ordinateur et téléphone (Google Drive)
  *
  * Installation : voir collecteur/GUIDE.md. Tes clés secrètes se mettent dans
@@ -13,12 +14,13 @@
 
 const P = PropertiesService.getScriptProperties();
 const TZ = Session.getScriptTimeZone();
-const VERSION = 2;
+const VERSION = 3;
 const SHEETS = {
   Visites: ['ts', 'date', 'page', 'vid', 'type', 'source', 'medium', 'campaign'],
   VisitesJour: ['date', 'page', 'source', 'medium', 'campaign', 'visitors', 'clicks'],
   Ventes: ['id', 'provider', 'account', 'date', 'amount', 'currency', 'description', 'status', 'fee', 'refunded', 'product'],
   Pubs: ['key', 'date', 'accountId', 'accountName', 'campaignId', 'campaignName', 'spend', 'impressions', 'clicks', 'linkClicks'],
+  YouTube: ['channelId', 'channel', 'subscribers', 'channelViews', 'videoId', 'publishedAt', 'title', 'thumb', 'views', 'likes', 'comments'],
   Instagram: ['accountId', 'username', 'followers', 'mediaId', 'timestamp', 'caption', 'type', 'permalink', 'thumb', 'likes', 'comments', 'reach', 'views', 'saved', 'shares'],
   Journal: ['ts', 'source', 'message'],
 };
@@ -41,7 +43,8 @@ function installer() {
 function chaqueHeure() {
   run('Stripe', fetchStripe);
   run('PayPal', fetchPaypal);
-  if (P.getProperty('META_TOKEN')) { run('Instagram', fetchInstagram); run('Publicités Meta', fetchAds); }
+  if (P.getProperty('META_TOKEN')) { run('Instagram', fetchInstagram); run('Facebook', fetchFacebook); run('Publicités Meta', fetchAds); }
+  if (P.getProperty('YT_KEY')) run('YouTube', fetchYouTube);
   P.setProperty('LAST_RUN', new Date().toISOString());
 }
 function chaqueNuit() { run('Compactage', compact); run('Journal', trimJournal); }
@@ -66,6 +69,9 @@ function doPost(e) {
       case 'putFile': return json(putFile(b));
       case 'getFile': return json(getFile(b.id));
       case 'siteColors': return json(siteColors(b.url));
+      case 'stamp': return json({ ok: true, stamp: +P.getProperty('SYNC_STAMP') || 0, version: VERSION });
+      case 'setSecret': return json(setSecret(b));
+      case 'test': return json(testSource(b.source, b.since));
     }
     return json({ ok: false, error: 'Action inconnue' });
   } catch (err) { log('Application', err.message); return json({ ok: false, error: err.message }); }
@@ -183,7 +189,12 @@ function pull(since) {
     const a = ig[r[0]] = ig[r[0]] || { id: r[0], username: r[1], followers: +r[2] || 0, media: [] };
     if (r[3]) a.media.push({ id: r[3], timestamp: r[4], caption: r[5], type: r[6], permalink: r[7], thumb: r[8], likes: +r[9] || 0, comments: +r[10] || 0, reach: +r[11] || 0, views: +r[12] || 0, saved: +r[13] || 0, shares: +r[14] || 0 });
   });
-  return { ok: true, now: Date.now(), today: day(), visits: Object.keys(visits).map(k => visits[k]), sales, ads, ig: Object.keys(ig).map(k => ig[k]), accounts: accounts(), errors: rows('Journal').slice(-10), lastRun: P.getProperty('LAST_RUN') };
+  const yt = {};
+  rows('YouTube').forEach(r => {
+    const c = yt[r[0]] = yt[r[0]] || { id: r[0], name: r[1], subscribers: +r[2] || 0, views: +r[3] || 0, videos: [] };
+    if (r[4]) c.videos.push({ id: r[4], publishedAt: r[5], title: r[6], thumb: r[7], views: +r[8] || 0, likes: +r[9] || 0, comments: +r[10] || 0 });
+  });
+  return { ok: true, version: VERSION, now: Date.now(), today: day(), yt: Object.keys(yt).map(k => yt[k]), fb: JSON.parse(P.getProperty('FB_PAGES') || '[]'), visits: Object.keys(visits).map(k => visits[k]), sales, ads, ig: Object.keys(ig).map(k => ig[k]), accounts: accounts(), errors: rows('Journal').slice(-10), lastRun: P.getProperty('LAST_RUN') };
 }
 function accounts() {
   const keys = P.getKeys();
@@ -195,6 +206,9 @@ function accounts() {
     meta: !!P.getProperty('META_TOKEN'),
     ads: Object.keys(ads).map(id => ({ id, name: ads[id] })),
     ig: Object.keys(ig).map(id => ({ id, username: ig[id] })),
+    fb: JSON.parse(P.getProperty('FB_PAGES') || '[]').map(p => ({ id: p.id, name: p.name })),
+    youtube: !!P.getProperty('YT_KEY'),
+    yt: (function () { const m = {}; rows('YouTube').forEach(r => m[r[0]] = r[1]); return Object.keys(m).map(id => ({ id, name: m[id] })); })(),
   };
 }
 
@@ -316,6 +330,60 @@ function fetchAds() {
   P.setProperty('ADS_DONE', '1');
 }
 
+/* ====================== Facebook (pages) ====================== */
+function fetchFacebook() {
+  const pages = graphAll('me/accounts', 'fields=id,name,fan_count,followers_count,link&limit=100');
+  P.setProperty('FB_PAGES', JSON.stringify(pages.map(p => ({ id: p.id, name: p.name, followers: p.followers_count || p.fan_count || 0, link: p.link || '' })).slice(0, 30)));
+}
+
+/* ====================== YouTube (clé API gratuite + nom des chaînes) ====================== */
+function fetchYouTube() {
+  const key = P.getProperty('YT_KEY').trim(), chans = String(P.getProperty('YT_CHANNELS') || '').split(/[,\s]+/).map(x => x.trim()).filter(Boolean);
+  if (!chans.length) throw new Error('Indique le nom de ta chaîne YouTube (ex. @machaine)');
+  const yt = (path, q) => { const j = JSON.parse(UrlFetchApp.fetch('https://www.googleapis.com/youtube/v3/' + path + '?' + q + '&key=' + encodeURIComponent(key), { muteHttpExceptions: true }).getContentText()); if (j.error) throw new Error(j.error.message); return j; };
+  const out = [];
+  chans.forEach(h => {
+    const id = /^UC[\w-]{20,}$/.test(h) ? 'id=' + h : 'forHandle=' + encodeURIComponent(h.replace(/^https?:\/\/(www\.)?youtube\.com\//, '').replace(/^@?/, '@'));
+    const c = (yt('channels', 'part=snippet,statistics,contentDetails&' + id).items || [])[0];
+    if (!c) throw new Error('Chaîne introuvable : ' + h);
+    const st = c.statistics || {}, up = c.contentDetails.relatedPlaylists.uploads;
+    const ids = (yt('playlistItems', 'part=contentDetails&maxResults=30&playlistId=' + up).items || []).map(x => x.contentDetails.videoId);
+    const vids = ids.length ? (yt('videos', 'part=snippet,statistics&id=' + ids.join(',')).items || []) : [];
+    if (!vids.length) out.push([c.id, c.snippet.title, st.subscriberCount || 0, st.viewCount || 0, '', '', '', '', '', '', '']);
+    vids.forEach(v => { const t = v.snippet.thumbnails || {}, vs = v.statistics || {}; out.push([c.id, c.snippet.title, st.subscriberCount || 0, st.viewCount || 0, v.id, v.snippet.publishedAt, v.snippet.title, (t.medium || t.default || {}).url || '', vs.viewCount || 0, vs.likeCount || 0, vs.commentCount || 0]); });
+  });
+  const x = sh('YouTube');
+  if (x.getLastRow() > 1) x.getRange(2, 1, x.getLastRow() - 1, SHEETS.YouTube.length).clearContent();
+  if (out.length) x.getRange(2, 1, out.length, SHEETS.YouTube.length).setValues(out.map(r => r.map(String)));
+}
+
+/* ====================== Clés saisies depuis l'application ====================== */
+/* Les clés restent ici, dans les Propriétés du script : l'application ne les garde pas et ne peut pas les relire. */
+const SECRET_NAME = /^(STRIPE_[A-Z0-9_]{1,30}|PAYPAL_[A-Z0-9_]{1,30}|META_TOKEN|YT_KEY|YT_CHANNELS)$/;
+function setSecret(b) {
+  const name = String(b.name || '').toUpperCase();
+  if (!SECRET_NAME.test(name)) throw new Error('Nom de clé non autorisé');
+  if (b.remove) { P.deleteProperty(name); if (name === 'META_TOKEN') P.deleteProperty('FB_PAGES'); return { ok: true, accounts: accounts() }; }
+  const v = String(b.value || '').trim();
+  if (!v || v.length > 2000) throw new Error('Clé vide ou trop longue');
+  if (/^STRIPE_/.test(name) && !/^(rk|sk)_(live|test)_/.test(v)) throw new Error('Une clé Stripe commence par rk_live_ (clé restreinte)');
+  if (/^PAYPAL_/.test(name) && v.indexOf(':') < 1) throw new Error('Format attendu : IDENTIFIANT_CLIENT:SECRET');
+  P.setProperty(name, v);
+  return { ok: true, accounts: accounts() };
+}
+/* Teste une source tout de suite et renvoie l'erreur précise s'il y en a une */
+function testSource(src, since) {
+  const fns = { stripe: fetchStripe, paypal: fetchPaypal, meta: function () { fetchInstagram(); fetchFacebook(); fetchAds(); }, youtube: fetchYouTube };
+  const before = rows('Journal').length;
+  if (!fns[src]) throw new Error('Source inconnue');
+  let error = null;
+  try { fns[src](); } catch (e) { error = e.message; log(src, e.message); }
+  const errs = rows('Journal').slice(before).map(r => r[1] + ' : ' + r[2]);
+  if (!error && errs.length) error = errs.join(' · ');
+  P.setProperty('LAST_RUN', new Date().toISOString());
+  const res = pull(since); res.testError = error; return res;
+}
+
 /* ====================== Synchronisation ordinateur ↔ téléphone ====================== */
 function folder() {
   const id = P.getProperty('FOLDER_ID');
@@ -356,7 +424,7 @@ function sync(b) {
       if (d.purged[id]) return;
       d.purged[id] = now; Object.keys(d.items).forEach(c => delete d.items[c][id]); changed = true;
     });
-    if (changed) saveData(d);
+    if (changed) { saveData(d); P.setProperty('SYNC_STAMP', String(now)); }
     const since = +b.since || 0, out = {};
     Object.keys(d.items).forEach(c => { const l = Object.keys(d.items[c]).map(k => d.items[c][k]).filter(o => (o._s || 0) > since); if (l.length) out[c] = l; });
     const purged = Object.keys(d.purged).filter(id => d.purged[id] > since);

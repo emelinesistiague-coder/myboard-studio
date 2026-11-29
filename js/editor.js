@@ -494,8 +494,8 @@ App.postLinks = d => {
 App.igStatsBlock = d => {
   const s = d.igStats; if (!s) return '';
   const k = (n, l) => `<div><b>${App.num(n)}</b><span>${l}</span></div>`;
-  return `<div class="field"><label>Statistiques Instagram ${d.igPermalink ? `· <a href="${esc(safeUrl(d.igPermalink))}" target="_blank" rel="noopener">voir la publication</a>` : ''}</label>
-    <div class="mini-kpis">${k(s.views, 'vues')}${k(s.reach, 'comptes touchés')}${k(s.likes, 'j’aime')}${k(s.comments, 'commentaires')}${k(s.saved, 'enregistrements')}${k(s.shares, 'partages')}</div></div>`;
+  return `<div class="field"><label>Statistiques ${d.ytId ? 'YouTube' : 'Instagram'} ${d.igPermalink ? `· <a href="${esc(safeUrl(d.igPermalink))}" target="_blank" rel="noopener">voir ${d.ytId ? 'la vidéo' : 'la publication'}</a>` : ''}</label>
+    <div class="mini-kpis">${[['views', 'vues'], ['reach', 'comptes touchés'], ['likes', 'j’aime'], ['comments', 'commentaires'], ['saved', 'enregistrements'], ['shares', 'partages']].filter(([x]) => s[x] != null).map(([x, l]) => k(s[x], l)).join('')}</div></div>`;
 };
 App.scriptLinks = d => {
   const posts = d.id ? App.list('posts', p => p.scriptId === d.id) : [];

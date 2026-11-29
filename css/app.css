@@ -640,3 +640,75 @@ html { transition: background-color .3s; }
 .pal-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 4px; border-radius: 99px; background: var(--surface-2); font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--ink-2); }
 .pal-chip i { width: 18px; height: 18px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
 .sw-sep { width: 1px; height: 18px; background: var(--line-2); margin: 0 4px; }
+
+/* ---------- Synchronisation (barre latérale) ---------- */
+.sync-badge { display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 11px; font-size: 12px; color: var(--side-ink); text-decoration: none; background: rgba(255,255,255,.04); }
+.sync-badge:hover { background: var(--side-hover); color: #fff; }
+.sync-badge i { width: 8px; height: 8px; border-radius: 50%; background: #8a87a0; flex: none; }
+.sync-badge.ok i { background: #3fcf9f; box-shadow: 0 0 0 3px rgba(63, 207, 159, .2); }
+.sync-badge.busy i { background: #f0b429; animation: pulse 1s infinite; }
+.sync-badge.warn i { background: #f0b429; }
+.sync-badge.err i { background: #ff7a80; }
+@keyframes pulse { 50% { opacity: .35; } }
+
+/* ---------- Page Connexions ---------- */
+.cx-base { background: var(--surface); border-radius: 22px; box-shadow: var(--shadow); padding: 22px 24px; display: flex; flex-direction: column; gap: 16px; }
+.cx-base h2 { font-size: 19px; }
+.cx-base p { margin: 6px 0 0; color: var(--ink-2); }
+.cx-base-intro { display: flex; gap: 16px; align-items: flex-start; }
+.cx-base-ic { width: 48px; height: 48px; border-radius: 15px; background: var(--grad); color: var(--on-accent); display: grid; place-items: center; flex: none; }
+.cx-base-ic .ico { width: 24px; height: 24px; }
+.cx-steps { margin: 0; padding: 0; list-style: none; counter-reset: s; display: flex; flex-direction: column; gap: 14px; }
+.cx-steps > li { counter-increment: s; position: relative; padding-left: 44px; display: flex; flex-direction: column; gap: 4px; }
+.cx-steps > li::before { content: counter(s); position: absolute; left: 0; top: -2px; width: 30px; height: 30px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-weight: 700; display: grid; place-items: center; }
+.cx-steps > li > span { color: var(--ink-2); font-size: 13.5px; }
+.cx-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+code { font-family: ui-monospace, Consolas, monospace; font-size: .92em; background: var(--surface-2); padding: 1px 5px; border-radius: 5px; }
+.input.mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+.cx-live { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.cx-live .grow { flex: 1; min-width: 220px; }
+.cx-live-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--muted); flex: none; }
+.cx-live-dot.ok { background: var(--ok); box-shadow: 0 0 0 6px color-mix(in srgb, var(--ok) 18%, transparent); animation: breathe 2.4s infinite; }
+.cx-live-dot.busy, .cx-live-dot.warn { background: var(--warn); }
+.cx-live-dot.err { background: var(--danger); }
+@keyframes breathe { 50% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--ok) 6%, transparent); } }
+.cx-phone { display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 14px 16px; border-radius: 14px; background: var(--surface-2); }
+.cx-phone > div { flex: 1; min-width: 220px; }
+.cx-update { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; padding: 14px 16px; border-radius: 14px; background: color-mix(in srgb, var(--warn) 12%, var(--surface)); }
+.cx-update .grow { flex: 1; min-width: 220px; }
+.cx-update > .ico { color: var(--warn); }
+.cx-grid { display: flex; flex-direction: column; gap: 12px; }
+.cx-grid.locked .cx-card:not(.soon) .cx-card-head { opacity: .75; }
+.cx-card { background: var(--surface); border-radius: 18px; box-shadow: var(--shadow); overflow: hidden; }
+.cx-card-head { width: 100%; display: flex; align-items: center; gap: 14px; padding: 14px 18px; background: none; border: 0; cursor: pointer; text-align: left; color: inherit; }
+.cx-card-head:hover { background: var(--surface-2); }
+.cx-card-head .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cx-card-head b { font-size: 15px; font-weight: 650; }
+.cx-card-head > .ico { color: var(--muted); }
+.cx-logo { width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; flex: none; }
+.cx-logo svg { width: 24px; height: 24px; }
+.cx-pill { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 99px; white-space: nowrap; background: var(--surface-2); color: var(--muted); }
+.cx-pill.ok { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
+.cx-pill.todo { background: var(--accent-soft); color: var(--accent); }
+.cx-card-body { padding: 4px 18px 18px 74px; display: flex; flex-direction: column; gap: 12px; }
+.cx-mini-steps { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; color: var(--ink-2); }
+.cx-add summary { cursor: pointer; font-weight: 600; color: var(--accent); margin-bottom: 10px; }
+.cx-add[open] summary { margin-bottom: 12px; }
+.cx-add .form-grid { margin: 12px 0 4px; }
+.cx-connected { padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
+.cx-msg { padding: 10px 12px; border-radius: 12px; font-size: 13px; font-weight: 500; }
+.cx-msg.good { background: color-mix(in srgb, var(--ok) 13%, transparent); color: var(--ok); }
+.cx-msg.bad { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+.cx-where { display: grid; gap: 6px; margin-top: 8px; }
+.cx-where > div { display: grid; grid-template-columns: 110px 1fr; gap: 10px; font-size: 13px; padding: 7px 10px; border-radius: 10px; background: var(--surface-2); }
+.cx-where span { color: var(--ink-2); }
+.cx-foot { margin-top: 18px; text-align: right; }
+@media (max-width: 860px) {
+  .cx-card-body { padding: 4px 14px 16px; }
+  .cx-card-head { padding: 12px 14px; gap: 10px; }
+  .cx-card-head .small { display: none; }
+  .cx-card-head > .ico { display: none; }
+  .cx-pill { font-size: 11px; padding: 3px 8px; white-space: normal; text-align: right; max-width: 120px; }
+  .cx-where > div { grid-template-columns: 1fr; gap: 2px; }
+  .cx-base { padding: 18px; }
+}

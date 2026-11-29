@@ -1,5 +1,7 @@
 # Installer le collecteur MYBOARD (gratuit, environ 15 minutes)
 
+> ✨ **Plus simple** : la page **Connexions** de l'application te guide pas à pas. Tu y colles directement tes clés (Stripe, PayPal, Meta, YouTube), et l'application les envoie à ton collecteur puis les teste. Ce guide reste utile comme référence.
+
 Le collecteur est un petit programme qui tourne **sur ton compte Google**, gratuitement et en permanence. Toutes les heures, il récupère :
 - tes **ventes Stripe et PayPal** (montants, frais, remboursements) ;
 - tes **statistiques Instagram** et tes **dépenses Publicités Meta** ;

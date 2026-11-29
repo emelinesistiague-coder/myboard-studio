@@ -48,6 +48,7 @@ App.NAV = [
   ['funnels', 'Tunnels de vente', 'funnel'],
   ['projects', 'Projets & objectifs', 'target'],
   ['finance', 'Finances', 'euro'],
+  ['connections', 'Connexions', 'link'],
 ];
 
 /* ---------- Composants ---------- */
@@ -145,6 +146,7 @@ App.renderSidebar = () => {
       ${App.NAV.map(([k, l, i]) => `<a href="#/${k}" class="${App.state.view === k ? 'active' : ''}">${ic(i)}<span>${l}</span>${k === 'today' && nToday ? `<span class="count">${nToday}</span>` : ''}${k === 'ideas' && nIdeas ? `<span class="count">${nIdeas}</span>` : ''}</a>`).join('')}
     </nav>
     <div class="sidebar-foot">
+      ${(() => { const st = App.collector.status(); return `<a href="#/connections" id="sync-badge" class="sync-badge ${st.cls}" title="Synchronisation entre tes appareils"><i></i><span>${esc(st.label)}</span></a>`; })()}
       <button class="btn ghost" data-act="search" style="justify-content:flex-start">${ic('search')} Rechercher <span class="kbd" style="margin-left:auto">Ctrl K</span></button>
       <nav class="nav"><a href="#/settings" class="${App.state.view === 'settings' ? 'active' : ''}">${ic('gear')}<span>Paramètres</span></a></nav>
     </div>`;
