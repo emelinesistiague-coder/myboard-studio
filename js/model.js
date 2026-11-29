@@ -1,8 +1,11 @@
 /* MYBOARD Studio — modèle : modèle d'entreprise, statuts, périmètre, calculs */
 'use strict';
 
-App.COLORS = { gris: '#8a847b', sable: '#a88b5a', jaune: '#c39a1e', orange: '#cf7434', rouge: '#bf4f3d', rose: '#c2557f', violet: '#7a58b3', bleu: '#4570b2', turquoise: '#2f8f8a', vert: '#4c8752' };
-App.COMPANY_COLORS = ['#3d5a4c', '#9a5b3f', '#4a5f8a', '#8a4f6d', '#6b6a3a', '#3f7a85', '#7a4a3a', '#555'];
+App.COLORS = { gris: "#8a87a0", sable: "#c08a3e", jaune: "#e0a100", orange: "#f2784b", rouge: "#e5484d", rose: "#d9549a", violet: "#7c5cf5", bleu: "#2f7fe0", turquoise: "#0fa5a0", vert: "#14a06f" };
+/* Anciennes couleurs (avant le nouveau design) → nouvelles, pour les entreprises déjà créées */
+App.OLD_COLORS = { "#8a847b": "#8a87a0", "#a88b5a": "#c08a3e", "#c39a1e": "#e0a100", "#cf7434": "#f2784b", "#bf4f3d": "#e5484d", "#c2557f": "#d9549a", "#7a58b3": "#7c5cf5", "#4570b2": "#2f7fe0", "#2f8f8a": "#0fa5a0", "#4c8752": "#14a06f",
+  "#3d5a4c": "#6c4cf1", "#9a5b3f": "#f2784b", "#4a5f8a": "#2f7fe0", "#8a4f6d": "#d9549a", "#6b6a3a": "#e0a100", "#3f7a85": "#0fa58a", "#7a4a3a": "#e5484d", "#555": "#8a87a0" };
+App.COMPANY_COLORS = ["#6c4cf1", "#f2784b", "#0fa58a", "#d9549a", "#2f7fe0", "#e0a100", "#e5484d", "#8a87a0"];
 App.PRIORITIES = [
   { id: 'high', label: 'Haute', color: App.COLORS.rouge },
   { id: 'mid', label: 'Moyenne', color: App.COLORS.jaune },
@@ -48,6 +51,8 @@ App.migrateCompanies = () => {
   App.companies({ archived: true }).forEach(c => {
     let changed = false;
     ['statuses', 'categories'].forEach(g => Object.keys(tpl[g]).forEach(k => { c[g] = c[g] || {}; if (!c[g][k]) { c[g][k] = clone(tpl[g][k]); changed = true; } }));
+    const recolor = o => { if (o && typeof o === "object") Object.keys(o).forEach(k => { if (k === "color" && App.OLD_COLORS[o[k]]) { o[k] = App.OLD_COLORS[o[k]]; changed = true; } else if (o[k] && typeof o[k] === "object") recolor(o[k]); }); };
+    recolor(c);
     if (changed) App.put('companies', c, { silent: true });
   });
 };
