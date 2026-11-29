@@ -110,4 +110,5 @@ Dans Apps Script, choisis la fonction **`chaqueHeure`** puis **▶ Exécuter** :
 
 - **Gratuit** : Apps Script, Sheets et Drive sont inclus dans ton compte Google. Google limite le nombre d'appels, mais largement au-delà d'un usage normal. Ces limites peuvent évoluer.
 - **Mise à jour du code** : si une nouvelle version de `Code.gs` est fournie, colle-la, enregistre, puis **Déployer → Gérer les déploiements → ✏ → Nouvelle version**. L'URL ne change pas.
+- **Couleurs de ton site** : le collecteur sait aussi lire les couleurs d'un site web (fiche entreprise → Identité visuelle → « Depuis le site »). Si tu avais installé une version précédente, mets le code à jour comme indiqué ci-dessus.
 - **Vie privée** : le code de suivi n'enregistre aucune donnée personnelle (un identifiant aléatoire, la page, la source). Mentionne la mesure d'audience dans la politique de confidentialité de ton site.

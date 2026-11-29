@@ -13,7 +13,7 @@
 
 const P = PropertiesService.getScriptProperties();
 const TZ = Session.getScriptTimeZone();
-const VERSION = 1;
+const VERSION = 2;
 const SHEETS = {
   Visites: ['ts', 'date', 'page', 'vid', 'type', 'source', 'medium', 'campaign'],
   VisitesJour: ['date', 'page', 'source', 'medium', 'campaign', 'visitors', 'clicks'],
@@ -65,9 +65,72 @@ function doPost(e) {
       case 'sync': return json(sync(b));
       case 'putFile': return json(putFile(b));
       case 'getFile': return json(getFile(b.id));
+      case 'siteColors': return json(siteColors(b.url));
     }
     return json({ ok: false, error: 'Action inconnue' });
   } catch (err) { log('Application', err.message); return json({ ok: false, error: err.message }); }
+}
+
+/* ====================== Couleurs d'un site web (identité visuelle) ====================== */
+/* Lit la page, ses feuilles de style et son icône, puis compte les couleurs utilisées.
+   Le navigateur interdit à l'application de lire un autre site : le collecteur, lui, le peut. */
+function siteColors(url) {
+  url = String(url || '').trim(); if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+  if (!/^https?:\/\/[^\s\/]+\.[^\s\/]+/i.test(url)) throw new Error('Adresse de site invalide');
+  const opt = { muteHttpExceptions: true, followRedirects: true, headers: { 'User-Agent': 'Mozilla/5.0 (MYBOARD Studio)' } };
+  const r = UrlFetchApp.fetch(url, opt);
+  if (r.getResponseCode() >= 400) throw new Error('Le site ne répond pas (erreur ' + r.getResponseCode() + ')');
+  const html = r.getContentText().slice(0, 2000000);
+  const origin = url.match(/^https?:\/\/[^\/?#]+/i)[0], base = url.replace(/[?#].*$/, '').replace(/[^\/]*$/, '');
+  const abs = h => { h = String(h || '').trim().replace(/&amp;/g, '&'); if (!h || /^data:/i.test(h)) return ''; if (/^https?:/i.test(h)) return h; if (h.slice(0, 2) === '//') return 'https:' + h; if (h[0] === '/') return origin + h; return base + h; };
+  const attr = (tag, a) => { const m = tag.match(new RegExp(a + '\\s*=\\s*["\']([^"\']*)["\']', 'i')); return m ? m[1] : ''; };
+  const counts = {};
+  const add = (hex, w) => { if (hex) counts[hex] = (counts[hex] || 0) + w; };
+  const metas = html.match(/<meta[^>]+>/gi) || [], linksAll = html.match(/<link[^>]+>/gi) || [];
+  /* Couleur déclarée pour le navigateur : souvent la couleur de la marque */
+  metas.forEach(t => { if (/name=["']theme-color/i.test(t)) add(toHex(attr(t, 'content')), 40); });
+  /* Feuilles de style liées (hors polices et icônes) */
+  const links = linksAll.filter(t => /rel=["'][^"']*stylesheet/i.test(t)).map(t => abs(attr(t, 'href'))).filter(u => u && !/fonts\.googleapis|font-?awesome/i.test(u)).slice(0, 10);
+  let css = (html.match(/<style[^>]*>[\s\S]*?<\/style>/gi) || []).join('\n') + '\n' + (html.match(/style=["'][^"']*["']/gi) || []).join(';\n');
+  if (links.length) UrlFetchApp.fetchAll(links.map(u => Object.assign({ url: u }, opt))).forEach(x => { if (x.getResponseCode() < 400) css += '\n' + x.getContentText().slice(0, 1500000); });
+  scanCss(css, add);
+  /* Icône du site : l'application en extrait aussi les couleurs */
+  let icon = null;
+  const iconTag = linksAll.find(t => /rel=["'][^"']*apple-touch-icon/i.test(t)) || metas.find(t => /property=["']og:image["']/i.test(t)) || linksAll.find(t => /rel=["'][^"']*icon/i.test(t) && !/\.ico(\?|$)/i.test(attr(t, 'href')));
+  const iconUrl = iconTag ? abs(attr(iconTag, 'href') || attr(iconTag, 'content')) : '';
+  if (iconUrl && !/\.svg(\?|$)/i.test(iconUrl)) {
+    try {
+      const ir = UrlFetchApp.fetch(iconUrl, opt), b = ir.getBlob(), bytes = b.getBytes();
+      if (ir.getResponseCode() < 400 && bytes.length < 400000 && /^image\//.test(b.getContentType())) icon = { type: b.getContentType(), data: Utilities.base64Encode(bytes) };
+    } catch (e) { }
+  }
+  const colors = Object.keys(counts).map(k => [k, counts[k]]).sort((a, b) => b[1] - a[1]).slice(0, 80);
+  return { ok: true, colors: colors, icon: icon, stylesheets: links.length };
+}
+function scanCss(css, add) {
+  const re = /(--[\w-]+)\s*:\s*([^;}{]+)|(#[0-9a-f]{3,8}\b|rgba?\([^)]*\)|hsla?\([^)]*\))/gi; let m;
+  while ((m = re.exec(css))) {
+    if (m[1]) { // variables CSS : les noms « primary », « brand », « accent »… pèsent plus lourd
+      const v = (m[2].match(/#[0-9a-f]{3,8}\b|rgba?\([^)]*\)|hsla?\([^)]*\)/i) || [])[0]; if (!v) continue;
+      add(toHex(v), /primar|brand|accent|main|secondar|theme|couleur/i.test(m[1]) ? 12 : 3);
+    } else add(toHex(m[3]), 1);
+  }
+}
+function toHex(v) {
+  v = String(v || '').trim().toLowerCase(); let r, g, b, a = 1, m;
+  if ((m = v.match(/^#([0-9a-f]{3,8})$/))) {
+    let h = m[1]; if (h.length === 3 || h.length === 4) h = h.split('').map(x => x + x).join('');
+    if (h.length !== 6 && h.length !== 8) return '';
+    r = parseInt(h.slice(0, 2), 16); g = parseInt(h.slice(2, 4), 16); b = parseInt(h.slice(4, 6), 16); if (h.length === 8) a = parseInt(h.slice(6, 8), 16) / 255;
+  } else if ((m = v.match(/^rgba?\(\s*([\d.]+%?)[\s,]+([\d.]+%?)[\s,]+([\d.]+%?)(?:\s*[,\/]\s*([\d.]+%?))?/))) {
+    const c = x => /%$/.test(x) ? parseFloat(x) * 2.55 : parseFloat(x); r = c(m[1]); g = c(m[2]); b = c(m[3]); if (m[4]) a = /%$/.test(m[4]) ? parseFloat(m[4]) / 100 : parseFloat(m[4]);
+  } else if ((m = v.match(/^hsla?\(\s*([\d.]+)(?:deg)?[\s,]+([\d.]+)%[\s,]+([\d.]+)%(?:\s*[,\/]\s*([\d.]+%?))?/))) {
+    const h = +m[1], s = m[2] / 100, l = m[3] / 100; if (m[4]) a = /%$/.test(m[4]) ? parseFloat(m[4]) / 100 : parseFloat(m[4]);
+    const k = n => (n + h / 30) % 12, q = s * Math.min(l, 1 - l), f = n => l - q * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
+    r = f(0) * 255; g = f(8) * 255; b = f(4) * 255;
+  } else return '';
+  if (!(a >= .5) || [r, g, b].some(x => isNaN(x))) return '';
+  return '#' + [r, g, b].map(x => ('0' + Math.round(Math.max(0, Math.min(255, x))).toString(16)).slice(-2)).join('');
 }
 
 /* ====================== Visites (code de suivi) ====================== */

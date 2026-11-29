@@ -256,14 +256,25 @@ function fieldHTML(f, d) {
     case 'seg': return wrap(`<div class="seg">${f.opts.map(o => `<button type="button" class="${v === o.id ? 'on' : ''}" data-seg="${f.k}" data-v="${o.id}">${esc(o.label)}</button>`).join('')}</div>`);
     case 'color': return wrap(`<div class="swatches">${App.PALETTE().map(c => `<button type="button" class="sw ${v === c ? 'on' : ''}" style="--c:${c}" data-color="${f.k}" data-v="${c}"></button>`).join('')}</div>`);
     case 'brand': {
-      const c1 = d.color || App.COMPANY_COLORS[0], c2 = d.color2 || '', auto = App.brand.auto2(c1);
-      const sws = (k, cur, def) => App.PALETTE().map(c => `<button type="button" class="sw ${cur === c ? 'on' : ''}" style="--c:${c}" data-color="${k}" data-v="${c}"></button>`).join('')
-        + `<label class="sw sw-pick ${cur && !App.PALETTE().includes(cur) ? 'on' : ''}" title="Choisir une couleur exacte (code couleur de ta charte)" style="--c:${cur || def}">${ic('plus')}<input type="color" value="${cur || def}" data-colorpick="${k}"></label>`;
+      const c1 = d.color || App.COMPANY_COLORS[0], c2 = d.color2 || '', auto = App.brand.auto2(c1), pal = d.palette || [];
+      const all = [...new Set([...pal, ...App.PALETTE()])];
+      const sws = (k, cur, def) => pal.map(c => `<button type="button" class="sw ${cur === c ? 'on' : ''}" style="--c:${c}" data-color="${k}" data-v="${c}" title="${c}"></button>`).join('')
+        + (pal.length ? '<span class="sw-sep"></span>' : '')
+        + App.PALETTE().filter(c => !pal.includes(c)).map(c => `<button type="button" class="sw ${cur === c ? 'on' : ''}" style="--c:${c}" data-color="${k}" data-v="${c}"></button>`).join('')
+        + `<label class="sw sw-pick ${cur && !all.includes(cur) ? 'on' : ''}" title="Choisir une couleur exacte (code couleur de ta charte)" style="--c:${cur || def}">${ic('plus')}<input type="color" value="${cur || def}" data-colorpick="${k}"></label>`;
       return `<div class="field full"><label>${esc(L)}</label>
         <div class="brand-preview" style="--b1:${c1};--b2:${c2 || auto}"><span>${esc(d.name || 'Mon entreprise')}</span><i></i><i></i></div>
+        <div class="brand-source">
+          <div class="brand-src-title">Récupérer les couleurs de ta marque</div>
+          <div class="brand-src-row"><input class="input" data-brandurl placeholder="monsite.fr" value="${esc(d.website || '')}" inputmode="url"><button type="button" class="btn sm primary" data-ed="siteColors">${ic('link')} Depuis le site</button></div>
+          <div class="brand-src-row">${d.logo ? `<button type="button" class="btn sm" data-ed="logoColors">${ic('star')} Depuis le logo</button>` : ''}<label class="btn sm">${ic('ul')} Depuis une capture d’écran<input type="file" accept="image/*" hidden data-shot></label></div>
+          ${App.collectorOn() ? '' : '<div class="small muted">La lecture d’un site passe par ton collecteur (Paramètres → Connexions). Sans lui, une capture d’écran de ton site marche aussi.</div>'}
+        </div>
+        ${pal.length ? `<div class="brand-row"><span class="small muted">Ta palette · ${pal.length} couleur${pal.length > 1 ? 's' : ''}</span>
+          <div class="pal-chips">${pal.map(h => `<span class="pal-chip" style="--c:${h}"><i></i>${esc(h.toUpperCase())}</span>`).join('')}<button type="button" class="iconbtn" data-ed="palClear" title="Effacer la palette">${ic('x')}</button></div>
+          <div class="small muted">Elle colore les graphiques de l’entreprise. Choisis ci-dessous laquelle est la principale et la secondaire.</div></div>` : ''}
         <div class="brand-row"><span class="small muted">Couleur principale</span><div class="swatches">${sws('color', c1, c1)}</div></div>
         <div class="brand-row"><span class="small muted">Couleur secondaire</span><div class="swatches"><button type="button" class="sw-auto ${!c2 ? 'on' : ''}" data-color="color2" data-v="">Auto</button>${sws('color2', c2, auto)}</div></div>
-        <div class="brand-actions">${d.logo ? `<button type="button" class="btn sm" data-ed="logoColors">${ic('star')} Prendre les couleurs du logo</button>` : `<span class="small muted">Ajoute ton logo : l’application reprendra ses couleurs.</span>`}</div>
         <div class="small muted">Quand tu es sur cette entreprise, toute l’application prend ces couleurs.</div></div>`;
     }
     case 'cover': return `<div><label class="cover-box" style="${f.square ? 'width:96px;aspect-ratio:1' : ''}">${v ? `<img data-file="${v}" alt="">` : `<span>${ic('ul')}<br>${esc(L)}</span>`}<input type="file" accept="image/*" hidden data-cover="${f.k}"></label>${v ? `<button class="btn sm ghost" data-ed="rmcover" data-k="${f.k}" style="margin-top:4px">Retirer</button>` : ''}</div>`;
@@ -319,6 +330,12 @@ function bindEditor(d) {
     if (App.ed.coll === 'companies' && inp.dataset.cover === 'logo') await logoColors(dr, true);
     App.renderEditor();
   }));
+  d.querySelectorAll('[data-shot]').forEach(inp => inp.addEventListener('change', async () => {
+    const file = inp.files[0]; if (!file) return;
+    try { const p = await App.brand.fromImageFile(file); if (p) usePalette(dr, p, 'Capture'); else App.toast('Aucune couleur trouvée sur cette image'); } catch (e) { App.toast('Impossible de lire cette image'); }
+    App.renderEditor();
+  }));
+  d.querySelectorAll('[data-brandurl]').forEach(inp => inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); siteColors(dr); } }));
   d.querySelectorAll('[data-colorpick]').forEach(inp => inp.addEventListener('change', () => { dr[inp.dataset.colorpick] = inp.value; App.renderEditor(); }));
   d.querySelectorAll('[data-addfiles]').forEach(inp => inp.addEventListener('change', async () => {
     const k = inp.dataset.addfiles; dr[k] = dr[k] || [];
@@ -339,13 +356,26 @@ function bindEditor(d) {
   d.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); App.saveEditor(); } });
 }
 /* Reprend les couleurs du logo de l'entreprise */
+/* Applique une palette trouvée (logo, site, capture) à la fiche */
+function usePalette(dr, p, src) {
+  dr.palette = p.palette; dr.color = p.color || dr.color; dr.color2 = p.color2 || '';
+  App.toast(p.neutral ? `${src} sans couleur vive : sa teinte principale a été reprise` : `${p.palette.length} couleur${p.palette.length > 1 ? 's' : ''} récupérée${p.palette.length > 1 ? 's' : ''} (${src.toLowerCase()}), tu peux les ajuster`);
+}
 async function logoColors(dr, quiet) {
   try {
     const p = await App.brand.fromLogo(dr.logo);
     if (!p) { if (!quiet) App.toast('Aucune couleur trouvée dans ce logo'); return; }
-    dr.color = p.color; dr.color2 = p.color2 || '';
-    App.toast(p.neutral ? 'Logo sans couleur vive : sa teinte principale a été reprise' : 'Couleurs reprises du logo, tu peux les ajuster');
+    if (quiet && dr.palette && dr.palette.length) return; // une palette du site existe déjà : on ne l'écrase pas
+    usePalette(dr, p, 'Logo');
   } catch (e) { if (!quiet) App.toast('Impossible de lire ce logo'); }
+}
+async function siteColors(dr) {
+  const inp = document.querySelector('.drawer [data-brandurl]'), url = inp ? inp.value.trim() : '';
+  if (!url) { App.toast('Indique l’adresse de ton site'); inp && inp.focus(); return; }
+  const btn = document.querySelector('.drawer [data-ed="siteColors"]'); if (btn) { btn.disabled = true; btn.textContent = 'Lecture du site…'; }
+  try { const p = await App.brand.fromSite(url); if (!dr.website) dr.website = url; usePalette(dr, p, 'Site'); }
+  catch (e) { App.toast(e.message || 'Impossible de lire ce site'); }
+  App.renderEditor();
 }
 function onRerender(k) {
   const dr = App.ed.draft;
@@ -363,6 +393,8 @@ function onEdClick(e) {
   const b = e.target.closest('[data-ed]'); if (!b) return;
   const a = b.dataset.ed;
   if (a === 'logoColors') { logoColors(dr).then(() => App.renderEditor()); return; }
+  if (a === 'siteColors') { siteColors(dr); return; }
+  if (a === 'palClear') { dr.palette = []; App.renderEditor(); return; }
   if (a === 'close') App.closeEditor();
   if (a === 'cancel') App.closeEditor(true);
   if (a === 'save') App.saveEditor();

@@ -22,14 +22,98 @@ const hueDist = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 36
 /* Couleur secondaire automatique : une teinte voisine, un peu plus lumineuse */
 Brand.auto2 = hex => { const [h, s, l] = hueOf(hex); return s < .12 ? Brand.hsl2hex(h, s, Math.min(.72, l + .22)) : Brand.hsl2hex(h + 38, Math.min(1, s + .05), Math.min(.68, l + .1)); };
 
+/* ---------- Distance entre couleurs (espace Lab, proche de la perception) ---------- */
+Brand.lab = hex => {
+  const c = Brand.hex2rgb(hex); if (!c) return [0, 0, 0];
+  const [r, g, b] = c.map(v => { v /= 255; return v <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); });
+  const f = t => t > .008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+  const x = f((r * .4124 + g * .3576 + b * .1805) / .95047), y = f(r * .2126 + g * .7152 + b * .0722), z = f((r * .0193 + g * .1192 + b * .9505) / 1.08883);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+};
+Brand.dist = (a, b) => { const p = Brand.lab(a), q = Brand.lab(b); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
+const isNeutral = hex => { const [, s, l] = hueOf(hex); return s < .14 || l < .08 || l > .95; };
+
+/* Regroupe les couleurs presque identiques (pondérées) et en tire une palette de marque */
+Brand.palette = (weighted, { max = 8, minShare = 0 } = {}) => {
+  const groups = [];
+  weighted.filter(([h]) => Brand.hex2rgb(h)).sort((a, b) => b[1] - a[1]).forEach(([hex, w]) => {
+    const g = groups.find(x => Brand.dist(x.hex, hex) < 11);
+    if (g) g.w += w; else groups.push({ hex, w });
+  });
+  groups.sort((a, b) => b.w - a.w);
+  let chroma = groups.filter(g => !isNeutral(g.hex)); const neutral = groups.filter(g => isNeutral(g.hex));
+  if (minShare && chroma.length) chroma = chroma.filter(g => g.w >= chroma[0].w * minShare);
+  const pal = chroma.slice(0, max - 2).map(g => g.hex);
+  /* On garde aussi la couleur de texte foncée et un fond clair teinté s'ils sont caractéristiques */
+  const dark = neutral.find(g => hueOf(g.hex)[2] < .3 && hueOf(g.hex)[2] > .04), light = neutral.find(g => { const [, s, l] = hueOf(g.hex); return l > .86 && l < .97 && s > .08; });
+  [dark, light].forEach(g => { if (g && pal.length < max) pal.push(g.hex); });
+  if (!pal.length && neutral.length) pal.push(neutral[0].hex);
+  const main = chroma[0] ? chroma[0].hex : pal[0] || '';
+  const second = chroma.slice(1).find(g => hueDist(hueOf(g.hex)[0], hueOf(main)[0]) >= 30 || Brand.dist(g.hex, main) > 35);
+  return { palette: pal, color: main, color2: second ? second.hex : '', neutral: !chroma.length };
+};
+
+/* Couleurs dominantes d'une image (logo, capture d'écran du site) */
+Brand.imageColors = async src => {
+  const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+  const W = 96, H = Math.max(8, Math.round(W * (img.naturalHeight || 1) / (img.naturalWidth || 1)));
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = Math.min(H, 400);
+  const ctx = cv.getContext('2d', { willReadFrequently: true }); ctx.imageSmoothingEnabled = false; ctx.drawImage(img, 0, 0, cv.width, cv.height);
+  const px = ctx.getImageData(0, 0, cv.width, cv.height).data, q = {};
+  for (let i = 0; i < px.length; i += 4) {
+    if (px[i + 3] < 200) continue;
+    const r = px[i] & 0xf8, g = px[i + 1] & 0xf8, b = px[i + 2] & 0xf8, k = Brand.rgb2hex(r + 4, g + 4, b + 4);
+    const [, s, l] = Brand.rgb2hsl(r, g, b);
+    q[k] = (q[k] || 0) + (l > .94 ? .05 : 1) * (.35 + s); // les couleurs vives comptent plus que le blanc de fond
+  }
+  return Object.entries(q);
+};
+Brand.fromLogo = async fileId => {
+  const url = await App.fileURL(fileId); if (!url) return null;
+  const p = Brand.palette(await Brand.imageColors(url), { max: 6, minShare: .04 });
+  return p.palette.length ? p : null;
+};
+Brand.fromImageFile = async file => {
+  const url = URL.createObjectURL(file);
+  try { const p = Brand.palette(await Brand.imageColors(url), { minShare: .04 }); return p.palette.length ? p : null; } finally { URL.revokeObjectURL(url); }
+};
+/* Site web : lu par le collecteur (le navigateur interdit de lire un autre site directement) */
+Brand.fromSite = async url => {
+  if (!App.collectorOn()) throw new Error('Pour lire un site, le collecteur doit être connecté (Paramètres → Connexions). Sinon, utilise une capture d’écran du site.');
+  let res;
+  try { res = await App.collector.call('siteColors', { url }); }
+  catch (e) { throw new Error(/inconnue/i.test(e.message) ? 'Mets à jour le code du collecteur (nouvelle version de Code.gs) pour lire les sites.' : e.message); }
+  const weighted = (res.colors || []).slice();
+  if (res.icon) {
+    try {
+      const ic = await Brand.imageColors(`data:${res.icon.type};base64,${res.icon.data}`);
+      const tot = ic.reduce((s, x) => s + x[1], 0) || 1, top = (weighted[0] || [0, 10])[1];
+      ic.forEach(([h, w]) => weighted.push([h, w / tot * top * .6]));
+    } catch (e) { }
+  }
+  const p = Brand.palette(weighted);
+  if (!p.palette.length) throw new Error('Aucune couleur trouvée sur ce site');
+  return p;
+};
+
+/* Couleurs des graphiques : on prend dans la palette les couleurs bien distinctes entre elles */
+Brand.chartColors = (pal, c1) => {
+  const out = [];
+  [c1].concat(pal || []).forEach(h => {
+    if (!Brand.hex2rgb(h) || isNeutral(h)) return;
+    const l = hueOf(h)[2]; if (l < .25 || l > .78) return;
+    if (out.every(o => Brand.dist(o, h) >= 22)) out.push(h);
+  });
+  return out.slice(0, 6);
+};
+
 /* ---------- Application du thème ---------- */
+const VARS = ['--brand', '--brand2', '--on-brand', '--on-brand2', '--c-exp', '--s1', '--s2', '--s3', '--s4', '--s5', '--s6'];
 Brand.apply = () => {
   const root = document.documentElement, s = App.scope(), c = s !== 'all' ? App.company(s) : null;
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (!c || !Brand.hex2rgb(c.color)) {
-    delete root.dataset.brand; ['--brand', '--brand2', '--on-brand', '--on-brand2', '--c-exp'].forEach(k => root.style.removeProperty(k));
-    if (meta) meta.content = '#17152b'; return;
-  }
+  VARS.forEach(k => root.style.removeProperty(k));
+  if (!c || !Brand.hex2rgb(c.color)) { delete root.dataset.brand; if (meta) meta.content = '#17152b'; return; }
   const c1 = c.color, c2 = Brand.hex2rgb(c.color2) ? c.color2 : Brand.auto2(c1);
   root.dataset.brand = '1';
   root.style.setProperty('--brand', c1);
@@ -37,33 +121,16 @@ Brand.apply = () => {
   /* Texte posé sur la couleur : blanc ou foncé selon ce qui se lit le mieux */
   root.style.setProperty('--on-brand', lum(c1) > .4 ? '#17152b' : '#ffffff');
   root.style.setProperty('--on-brand2', lum(c2) > .4 ? '#17152b' : '#ffffff');
+  /* Graphiques aux couleurs de la palette, complétés par les couleurs par défaut si elle en compte peu */
+  const cc = Brand.chartColors(c.palette, c1);
+  if (cc.length >= 2) {
+    const def = ['#6c4cf1', '#f2784b', '#0fa58a', '#e0a100', '#d9549a', '#2f7fe0', '#e5484d', '#14a06f'];
+    def.forEach(h => { if (cc.length < 6 && cc.every(o => Brand.dist(o, h) >= 22)) cc.push(h); });
+    cc.forEach((h, i) => root.style.setProperty('--s' + (i + 1), h));
+  }
   /* Les dépenses gardent une couleur bien distincte du chiffre d'affaires */
+  const exp = cc.slice(1).find(h => Brand.dist(h, c1) >= 30);
   const h = hueOf(c1)[0], sat = hueOf(c1)[1];
-  root.style.setProperty('--c-exp', sat > .15 && hueDist(h, 18) < 50 ? '#2f7fe0' : '#f2784b');
+  root.style.setProperty('--c-exp', exp || (sat > .15 && hueDist(h, 18) < 50 ? '#2f7fe0' : '#f2784b'));
   if (meta) meta.content = Brand.hsl2hex(h, Math.min(.5, sat), .1);
-};
-
-/* ---------- Couleurs extraites du logo ---------- */
-Brand.fromLogo = async fileId => {
-  const url = await App.fileURL(fileId); if (!url) return null;
-  const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
-  const N = 64, cv = document.createElement('canvas'); cv.width = cv.height = N;
-  const ctx = cv.getContext('2d', { willReadFrequently: true }); ctx.drawImage(img, 0, 0, N, N);
-  const px = ctx.getImageData(0, 0, N, N).data, buckets = {}, neutral = [];
-  for (let i = 0; i < px.length; i += 4) {
-    if (px[i + 3] < 200) continue;
-    const [h, s, l] = Brand.rgb2hsl(px[i], px[i + 1], px[i + 2]);
-    if (l > .93 || (l > .85 && s < .2)) continue; // fond blanc
-    if (s < .18 || l < .1) { neutral.push([px[i], px[i + 1], px[i + 2]]); continue; }
-    const k = Math.round(h / 15) % 24, b = buckets[k] = buckets[k] || { n: 0, w: 0, r: 0, g: 0, bl: 0, h };
-    const w = s * (1 - Math.abs(l - .5)); b.n++; b.w += w; b.r += px[i] * w; b.g += px[i + 1] * w; b.bl += px[i + 2] * w;
-  }
-  const list = Object.values(buckets).filter(b => b.n >= 6).sort((a, b) => b.w - a.w).map(b => ({ hex: Brand.rgb2hex(b.r / b.w, b.g / b.w, b.bl / b.w), h: b.h }));
-  if (!list.length) {
-    if (!neutral.length) return null;
-    const m = neutral.reduce((a, c) => [a[0] + c[0], a[1] + c[1], a[2] + c[2]], [0, 0, 0]).map(v => v / neutral.length);
-    return { color: Brand.rgb2hex(...m), color2: '', neutral: true };
-  }
-  const second = list.slice(1).find(x => hueDist(x.h, list[0].h) >= 30);
-  return { color: list[0].hex, color2: second ? second.hex : '' };
 };
