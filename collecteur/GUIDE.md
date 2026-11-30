@@ -41,7 +41,7 @@ Il sert aussi à **synchroniser** l'application entre ton ordinateur et ton tél
 
 ## Étape 4 — Stripe (2 min)
 
-1. Tableau de bord Stripe → **Développeurs → Clés API → Créer une clé restreinte**.
+1. Tableau de bord Stripe → **Développeurs → Clés API → Créer une clé limitée**.
 2. Nom : `MYBOARD`. Mets **Lecture** sur **Charges** (paiements) et sur **Balance** (solde, pour les frais). Laisse tout le reste sur « Aucun ».
 3. Copie la clé (elle commence par `rk_live_…`).
 4. Dans Apps Script : **⚙ Paramètres du projet → Propriétés du script → Ajouter une propriété** :
