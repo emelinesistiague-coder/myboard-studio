@@ -18,21 +18,59 @@ const LOGO = {
 };
 const BG = { stripe: '#635bff', paypal: '#003087', meta: 'linear-gradient(135deg,#0866ff,#a033ff 55%,#ff3d7a)', youtube: '#ff0033', site: 'linear-gradient(135deg,#0fa58a,#2f7fe0)', tiktok: '#111' };
 
+/* ---------- Connexions propres à chaque entreprise ----------
+   Quand une entreprise est choisie (en haut à gauche), la page n'affiche que ses comptes,
+   plus ceux qui ne sont encore reliés à aucune entreprise (pour pouvoir les lui attribuer). */
+const scopeId = () => { const s = App.scope(); return s !== 'all' && App.company(s) ? s : null; };
+/* Entreprise d'un compte ou d'un site, sans deviner (null : pas encore relié) */
+const ownerOf = (kind, id) => {
+  const comps = App.companies({ archived: true });
+  const c = comps.find(x => ((x.links || {})[kind] || []).includes(String(id)))
+    || (kind === 'host' ? comps.find(x => App.collector.hostsOf(x.id).has(String(id))) : null);
+  return c ? c.id : null;
+};
+const ownerOrSingle = (kind, id) => ownerOf(kind, id) || (App.companies().length === 1 ? App.companies()[0].id : null);
+const mine = (kind, id) => { const s = scopeId(); if (!s) return true; const o = ownerOrSingle(kind, id); return !o || o === s; };
+function scopedAccounts(acc) {
+  const sites = (acc.sites || []).filter(d => mine('host', d.host));
+  return Object.assign({}, acc, {
+    stripe: (acc.stripe || []).filter(l => mine('stripe', l)),
+    paypal: (acc.paypal || []).filter(l => mine('paypal', l)),
+    ig: (acc.ig || []).filter(a => mine('ig', a.id)),
+    ads: (acc.ads || []).filter(a => mine('ads', a.id)),
+    fb: (acc.fb || []).filter(p => mine('fb', p.id)),
+    yt: (acc.yt || []).filter(ch => mine('yt', ch.id)),
+    sites,
+  });
+}
+/* Relie un compte à une entreprise (et le retire des autres) */
+function linkTo(kind, id, cid) {
+  id = String(id);
+  App.companies({ archived: true }).forEach(c => {
+    const l = c.links = c.links || {}; const arr = (l[kind] || []).filter(x => x !== id);
+    if (c.id === cid) arr.push(id);
+    if (JSON.stringify(arr) !== JSON.stringify(l[kind] || [])) { l[kind] = arr; App.put('companies', c, { silent: true }); }
+  });
+}
+
 App.views.connections = {
   render() {
-    const on = App.collectorOn(), c = App.meta.collector || {}, cache = (App.collector.cache) || {}, acc = cache.accounts || {};
-    const st = App.collector.status();
+    const on = App.collectorOn(), c = App.meta.collector || {}, cache = (App.collector.cache) || {}, all = cache.accounts || {};
+    const st = App.collector.status(), sid = scopeId(), co = sid && App.company(sid), acc = scopedAccounts(all);
+    const metaN = (acc.ig || []).length + (acc.fb || []).length + (acc.ads || []).length;
     return `
-      <div class="page-head"><div><h1>Connexions</h1><div class="sub">Relie tes outils une seule fois : tes chiffres arrivent tout seuls et tes appareils restent synchronisés.</div></div>
+      <div class="page-head"><div><h1>Connexions${co ? ' · ' + esc(co.name) : ''}</h1><div class="sub">${co
+        ? `Seuls les comptes de <b>${esc(co.name)}</b> s’affichent ici. Pour une autre entreprise, change d’entreprise en haut à gauche.`
+        : App.companies().length > 1 ? 'Toutes tes entreprises. Choisis une entreprise en haut à gauche pour ne voir que ses comptes.' : 'Relie tes outils une seule fois : tes chiffres arrivent tout seuls et tes appareils restent synchronisés.'}</div></div>
         ${on ? `<div class="toolbar"><button class="btn" data-act="cxRefresh">${ic('later')} Tout actualiser</button></div>` : ''}</div>
       ${on ? baseOn(c, cache, st) : baseOff(c)}
-      <div class="section-title" style="margin-top:26px">Tes outils</div>
+      <div class="section-title" style="margin-top:26px">${co ? 'Les outils de ' + esc(co.name) : 'Tes outils'}</div>
       <div class="cx-grid ${on ? '' : 'locked'}">
-        ${card('site', 'Site web & tunnels', 'Systeme.io, WordPress, Wix, Shopify… : visiteurs, pages, sources, clics.', siteStatus(cache), siteBody(cache))}
-        ${card('stripe', 'Stripe', 'Chaque vente, les frais et les remboursements.', accStatus((acc.stripe || []).length, 'compte'), keyBody('stripe', acc))}
-        ${card('paypal', 'PayPal', 'Chaque vente, les frais et les remboursements.', accStatus((acc.paypal || []).length, 'compte'), keyBody('paypal', acc))}
-        ${card('meta', 'Instagram, Facebook & Pubs Meta', 'Abonnés, publications et leurs statistiques, pages Facebook, dépenses publicitaires.', acc.meta ? metaStatus(cache, acc) : accStatus(0), keyBody('meta', acc))}
-        ${card('youtube', 'YouTube', 'Abonnés, vues, j’aime et commentaires de tes vidéos.', acc.youtube ? accStatus((acc.yt || []).length || 1, 'chaîne') : accStatus(0), keyBody('youtube', acc))}
+        ${card('site', 'Site web & tunnels', 'Systeme.io, WordPress, Wix, Shopify… : visiteurs, pages, sources, clics.', siteStatus(cache, acc), siteBody(cache, acc))}
+        ${card('stripe', 'Stripe', 'Chaque vente, les frais et les remboursements.', accStatus(acc.stripe.length, 'compte'), keyBody('stripe', acc))}
+        ${card('paypal', 'PayPal', 'Chaque vente, les frais et les remboursements.', accStatus(acc.paypal.length, 'compte'), keyBody('paypal', acc))}
+        ${card('meta', 'Instagram, Facebook & Pubs Meta', 'Abonnés, publications et leurs statistiques, pages Facebook, dépenses publicitaires.', all.meta && (metaN || !sid) ? metaStatus(cache, acc) : accStatus(0), keyBody('meta', acc))}
+        ${card('youtube', 'YouTube', 'Abonnés, vues, j’aime et commentaires de tes vidéos.', all.youtube && (acc.yt.length || !sid) ? accStatus(acc.yt.length || 1, 'chaîne') : accStatus(0), keyBody('youtube', acc))}
         ${card('tiktok', 'TikTok', 'Statistiques de tes vidéos.', { cls: 'soon', label: 'Pas encore possible' }, tiktokBody())}
       </div>
       ${on ? advanced(cache) : ''}`;
@@ -65,7 +103,7 @@ function baseOn(c, cache, st) {
   return `<div class="cx-base on">
     <div class="cx-live">
       <div class="cx-live-dot ${st.cls}"></div>
-      <div class="grow"><h2>Ordinateur et téléphone reliés</h2>
+      <div class="grow"><h2>Ordinateur et téléphone reliés${App.companies().length > 1 ? ' <span class="small muted" style="font-weight:400">· commun à toutes tes entreprises</span>' : ''}</h2>
         <div class="muted">${st.cls === 'ok' ? 'Synchronisation en direct : une modification apparaît sur l’autre appareil en quelques secondes.' : esc(st.label)} · dernière synchro ${ago(c.lastSyncAt)}</div></div>
       <div class="cx-actions"><button class="btn sm" data-act="cxSync">Synchroniser</button></div>
     </div>
@@ -87,12 +125,12 @@ function metaStatus(cache, acc) {
 function siteStats(cache) {
   const from = D.add(D.today(), -29), hosts = {};
   Object.values(cache.visits || {}).forEach(([date, page, source, , , visitors]) => {
-    if (date < from) return; const h = String(page).split('/')[0]; if (!h) return;
+    if (date < from) return; const h = String(page).split('/')[0].replace(/^www\./, '').toLowerCase(); if (!h || !mine('host', h)) return;
     const o = hosts[h] = hosts[h] || { host: h, v: 0, src: {} }; o.v += +visitors || 0; o.src[source || 'direct'] = (o.src[source || 'direct'] || 0) + (+visitors || 0);
   });
   return Object.values(hosts).sort((a, b) => b.v - a.v);
 }
-function siteStatus(cache) { const s = siteStats(cache); return s.length ? { cls: 'ok', label: `Actif · ${App.num(s.reduce((a, x) => a + x.v, 0))} visiteurs sur 30 j` } : { cls: 'todo', label: 'À connecter' }; }
+function siteStatus(cache, acc) { const s = siteStats(cache); return s.length ? { cls: 'ok', label: `Actif · ${App.num(s.reduce((a, x) => a + x.v, 0))} visiteurs sur 30 j` } : (acc.sites || []).length ? { cls: 'ok', label: 'Relié' } : { cls: 'todo', label: 'À connecter' }; }
 function card(id, name, desc, status, body) {
   const open = App.state.cxOpen === id;
   return `<div class="cx-card ${open ? 'open' : ''} ${status.cls}">
@@ -107,7 +145,7 @@ function card(id, name, desc, status, body) {
 const field = (src, k, label, ph, type = 'text') => `<div class="field"><label>${esc(label)}</label><input class="input" data-cxf="${src}:${k}" type="${type}" placeholder="${esc(ph)}" autocomplete="off" spellcheck="false"></div>`;
 const linkSel = (kind, id, label) => {
   const comps = App.companies({ archived: true });
-  const cur = comps.find(x => ((x.links || {})[kind] || []).includes(String(id)));
+  const cur = App.company(ownerOf(kind, id));
   const auto = !cur && App.companies().length === 1;
   return `<div class="row"><div class="grow"><b style="font-weight:500">${esc(label)}</b>${auto ? ' <span class="small muted">· relié à ' + esc(App.companies()[0].name) + '</span>' : !cur ? ' <span class="small down">· à relier</span>' : ''}</div>
     ${comps.length > 1 || !auto ? `<select class="input" style="width:auto" data-change="cxLink" data-kind="${kind}" data-id="${esc(id)}"><option value="">${auto ? esc(App.companies()[0].name) : 'Quelle entreprise ?'}</option>${comps.map(x => `<option value="${x.id}" ${cur && cur.id === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}</div>`;
@@ -128,21 +166,34 @@ function keyBody(src, acc) {
   const connected = {
     stripe: (acc.stripe || []).map(l => linkSel('stripe', l, 'Stripe · ' + l) + rm('STRIPE_' + l)),
     paypal: (acc.paypal || []).map(l => linkSel('paypal', l, 'PayPal · ' + l) + rm('PAYPAL_' + l)),
-    meta: [...(acc.ig || []).map(a => linkSel('ig', a.id, 'Instagram · @' + a.username)), ...(acc.ads || []).map(a => linkSel('ads', a.id, 'Compte pub · ' + a.name)), ...(acc.fb || []).map(p => `<div class="row"><div class="grow"><b style="font-weight:500">Page Facebook · ${esc(p.name)}</b> <span class="small muted">· ${App.num(((App.collector.cache.fb || []).find(x => x.id === p.id) || {}).followers || 0)} abonnés</span></div></div>`), ...(acc.meta ? [rm('META_TOKEN', 'Retirer le token')] : [])],
-    youtube: [...(acc.yt || []).map(ch => { const d = ((App.collector.cache.yt || []).find(x => x.id === ch.id) || {}); return linkSel('yt', ch.id, `YouTube · ${ch.name}`) + `<div class="small muted" style="margin:-4px 0 6px">${App.num(d.subscribers)} abonnés · ${App.num(d.views)} vues au total</div>`; }), ...(acc.youtube ? [rm('YT_KEY', 'Retirer la clé')] : [])],
+    meta: [...(acc.ig || []).map(a => linkSel('ig', a.id, 'Instagram · @' + a.username)), ...(acc.ads || []).map(a => linkSel('ads', a.id, 'Compte pub · ' + a.name)), ...(acc.fb || []).map(p => linkSel('fb', p.id, 'Page Facebook · ' + p.name) + `<div class="small muted" style="margin:-4px 0 6px">${App.num(((App.collector.cache.fb || []).find(x => x.id === p.id) || {}).followers || 0)} abonnés</div>`), ...(acc.meta ? [shared('META_TOKEN', 'le token Meta', 'Retirer le token')] : [])],
+    youtube: [...(acc.yt || []).map(ch => { const d = ((App.collector.cache.yt || []).find(x => x.id === ch.id) || {}); return linkSel('yt', ch.id, `YouTube · ${ch.name}`) + `<div class="small muted" style="margin:-4px 0 6px">${App.num(d.subscribers)} abonnés · ${App.num(d.views)} vues au total</div>`; }), ...(acc.youtube ? [shared('YT_KEY', 'la clé YouTube', 'Retirer la clé')] : [])],
   }[src];
-  const has = connected.length > 0;
-  return `${has ? `<div class="cx-connected"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><span class="small muted grow">Comptes connectés</span><button class="btn sm" data-act="cxRetest" data-src="${src}">${ic('later')} Retester</button></div><div class="rows">${connected.join('')}</div></div>` : ''}
-    <details class="cx-add" ${has ? '' : 'open'}><summary>${has ? (src === 'stripe' || src === 'paypal' ? 'Ajouter un autre compte' : 'Remplacer la clé') : 'Comment faire'}</summary>
+  const has = connected.length > 0, sid = scopeId(), many = App.companies().length > 1;
+  const sharedKey = (src === 'meta' || src === 'youtube') && many;
+  return `${has ? `<div class="cx-connected"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><span class="small muted grow">${sid ? 'Comptes de ' + esc(App.company(sid).name) : 'Comptes connectés'}</span><button class="btn sm" data-act="cxRetest" data-src="${src}">${ic('later')} Retester</button></div><div class="rows">${connected.join('')}</div></div>` : ''}
+    <details class="cx-add" ${has ? '' : 'open'}><summary>${has ? (src === 'stripe' || src === 'paypal' ? 'Ajouter un autre compte' : sharedKey ? 'Remplacer la clé (commune à toutes tes entreprises)' : 'Remplacer la clé') : 'Comment faire'}</summary>
+      ${sid && (src === 'stripe' || src === 'paypal') ? `<div class="small muted" style="margin:4px 0 8px">Le compte ajouté ici sera relié à <b>${esc(App.company(sid).name)}</b>.</div>` : ''}
+      ${sharedKey ? `<div class="small muted" style="margin:4px 0 8px">Une seule clé sert pour toutes tes entreprises : chaque compte trouvé se relie ensuite à son entreprise${sid ? ` (les nouveaux vont à <b>${esc(App.company(sid).name)}</b>)` : ''}.</div>` : ''}
       ${steps}${form}
       <div class="cx-actions"><button class="btn primary" data-act="cxSaveKey" data-src="${src}">${ic('check')} Enregistrer et tester</button><span class="small muted">La clé est envoyée directement à ton collecteur Google, l’appli ne la garde pas.</span></div>
       ${src === 'meta' ? `<div class="section-title">Pour suivre tes pubs jusqu’à la vente</div><div class="small muted" style="margin-bottom:6px">Dans chaque publicité (Gestionnaire de publicités → Publicité → Paramètres d’URL), colle :</div><div style="display:flex;gap:6px"><input class="input mono" readonly value="${esc(UTM_META)}" onclick="this.select()"><button class="btn sm" data-act="cxCopyUtm">Copier</button></div>` : ''}
     </details>`;
 }
 const rm = (name, label) => `<div style="text-align:right;margin:-2px 0 6px"><button class="btn sm ghost danger" data-act="cxRemoveKey" data-name="${name}">${esc(label || 'Retirer')}</button></div>`;
-function siteBody(cache) {
-  const s = siteStats(cache), direct = ((cache && cache.accounts) || {}).sites || [];
-  return `${direct.length ? `<p class="small" style="margin-top:0">${ic('check')} Relié directement à la mesure d’audience de ${direct.map(d => `<b>${esc(d.host)}</b>`).join(', ')} : rien à coller sur ce site.</p>` : ''}${s.length ? `<div class="cx-connected"><div class="small muted" style="margin-bottom:6px">Sites qui envoient leurs visites (30 derniers jours)</div><div class="rows">${s.slice(0, 8).map(h => { const top = Object.entries(h.src).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k} ${Math.round(v / (h.v || 1) * 100)} %`).join(' · '); return `<div class="row"><div class="grow"><b style="font-weight:500">${esc(h.host)}</b><div class="small muted">${esc(top)}</div></div><b>${App.num(h.v)}</b><span class="small muted">visiteurs</span></div>`; }).join('')}</div></div>` : ''}
+/* Clé commune à toutes les entreprises (Meta, YouTube) : on ne la retire que depuis « Toutes les entreprises » */
+const shared = (name, what, label) => scopeId() && App.companies().length > 1
+  ? `<div class="small muted" style="margin:2px 0 6px">${esc(what.charAt(0).toUpperCase() + what.slice(1))} est commun${/^la /.test(what) ? 'e' : ''} à toutes tes entreprises : pour ${/^la /.test(what) ? 'la' : 'le'} retirer, choisis « Toutes les entreprises » en haut à gauche.</div>`
+  : rm(name, label);
+/* Site qui expose /api/myboard (ex. bayrati.com, nomadease.fr) : adresse + clé, stockées dans le collecteur */
+const directForm = has => `<details class="cx-add"><summary>${has ? 'Relier un autre site directement' : 'Ton site a sa propre mesure d’audience ? Le relier directement'}</summary>
+  <div class="small muted" style="margin:4px 0 10px">Pour les sites faits sur mesure qui proposent une adresse de statistiques pour MYBOARD (/api/myboard) : pas de code à coller, il suffit de l’adresse du site et de sa clé.</div>
+  <div class="form-grid">${field('site', 'label', 'Nom du site', 'ex. NOMADEASE')}${field('site', 'url', 'Adresse du site', 'https://nomadease.fr')}${field('site', 'key', 'Clé MYBOARD du site', 'clé secrète (24 caractères ou plus)', 'password')}</div>
+  <div class="cx-actions"><button class="btn primary" data-act="cxSaveKey" data-src="site">${ic('check')} Enregistrer et tester</button><span class="small muted">La clé est envoyée directement à ton collecteur Google, l’appli ne la garde pas.</span></div>
+</details>`;
+function siteBody(cache, acc) {
+  const s = siteStats(cache), direct = acc.sites || [], hostRow = (h, extra) => linkSel('host', h, h).replace('</b>', '</b>' + (extra || ''));
+  return `${direct.length ? `<div class="cx-connected"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><span class="small muted grow">Sites reliés directement (ils ont leur propre mesure d’audience)</span><button class="btn sm" data-act="cxRetest" data-src="site">${ic('later')} Retester</button></div><div class="rows">${direct.map(d => hostRow(d.host, ' <span class="small muted">· rien à coller sur ce site</span>') + rm('SITE_' + d.name)).join('')}</div></div>` : ''}${directForm(direct.length)}${s.length ? `<div class="cx-connected"><div class="small muted" style="margin-bottom:6px">Sites qui envoient leurs visites (30 derniers jours)</div><div class="rows">${s.slice(0, 8).map(h => { const top = Object.entries(h.src).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k} ${Math.round(v / (h.v || 1) * 100)} %`).join(' · '); return hostRow(h.host) + `<div class="row" style="margin-top:-6px"><div class="grow small muted">${esc(top)}</div><b>${App.num(h.v)}</b><span class="small muted">visiteurs</span></div>`; }).join('')}</div></div>` : ''}
     <ol class="cx-mini-steps"><li>Copie ton code de suivi :<div class="cx-actions"><button class="btn sm primary" data-act="cxCopySnippet">${ic('dl')} Copier le code de suivi</button></div></li>
       <li>Colle-le une seule fois dans l’en-tête de ton site :
         <div class="cx-where">
@@ -204,13 +255,24 @@ App.act.cxCopySnippet = () => App.collectorOn() ? copy(App.collector.snippet(), 
 App.act.cxCopyUtm = () => copy(UTM_META, 'Paramètres copiés');
 App.act.cxCopyLink = () => copy(App.collector.connectLink(), 'Lien copié : ouvre-le sur ton téléphone');
 App.act.cxLink = el => {
-  const kind = el.dataset.kind, id = el.dataset.id;
-  App.companies({ archived: true }).forEach(c => {
-    const l = c.links = c.links || {}; const arr = (l[kind] || []).filter(x => x !== id);
-    if (c.id === el.value) arr.push(id);
-    if (JSON.stringify(arr) !== JSON.stringify(l[kind] || [])) { l[kind] = arr; App.put('companies', c, { silent: true }); }
-  });
+  linkTo(el.dataset.kind, el.dataset.id, el.value);
   App.collector.apply(); App.render();
+};
+/* Liste « type:identifiant » de tout ce que le collecteur connaît (pour repérer les nouveaux comptes) */
+const accKeys = acc => {
+  acc = acc || {};
+  return [...(acc.stripe || []).map(l => 'stripe:' + l), ...(acc.paypal || []).map(l => 'paypal:' + l), ...(acc.ig || []).map(a => 'ig:' + a.id),
+    ...(acc.ads || []).map(a => 'ads:' + a.id), ...(acc.fb || []).map(p => 'fb:' + p.id), ...(acc.yt || []).map(c => 'yt:' + c.id), ...(acc.sites || []).map(d => 'host:' + d.host)];
+};
+/* Après un ajout depuis une entreprise : les nouveaux comptes, pas encore reliés, lui sont attribués */
+const claimNew = (before, cid) => {
+  if (!cid) return;
+  const old = new Set(before);
+  accKeys((App.collector.cache || {}).accounts).filter(k => !old.has(k)).forEach(k => {
+    const i = k.indexOf(':'), kind = k.slice(0, i), id = k.slice(i + 1);
+    if (!ownerOf(kind, id)) linkTo(kind, kind === 'host' ? id.replace(/^www\./, '').toLowerCase() : id, cid);
+  });
+  App.collector.apply();
 };
 const label = v => (norm(v || '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 30)) || 'PRINCIPAL';
 App.act.cxSaveKey = async el => {
@@ -219,12 +281,19 @@ App.act.cxSaveKey = async el => {
   let secrets = [];
   if (src === 'stripe') { if (!v('key')) return App.toast('Colle ta clé Stripe'); secrets = [['STRIPE_' + (v('label') ? label(v('label')) : defLabel()), v('key')]]; }
   if (src === 'paypal') { if (!v('id') || !v('secret')) return App.toast('Colle le Client ID et le Secret'); secrets = [['PAYPAL_' + (v('label') ? label(v('label')) : defLabel()), v('id') + ':' + v('secret')]]; }
+  if (src === 'site') {
+    let url = v('url').replace(/\/+$/, ''); if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
+    if (!/^https:\/\/[^\s|/]+/i.test(url)) return App.toast('Indique l’adresse du site, en https://');
+    if (v('key').length < 24) return App.toast('Colle la clé du site (24 caractères ou plus)');
+    secrets = [['SITE_' + (v('label') ? label(v('label')) : label(new URL(url).hostname.replace(/^www\./, '').split('.')[0])), url + '|' + v('key')]];
+  }
   if (src === 'meta') { if (!v('token')) return App.toast('Colle ton token'); secrets = [['META_TOKEN', v('token')]]; }
   if (src === 'youtube') { if (!v('key') || !v('channels')) return App.toast('Colle ta clé API et le nom de ta chaîne'); secrets = [['YT_KEY', v('key')], ['YT_CHANNELS', v('channels')]]; }
   el.disabled = true; el.textContent = 'Test en cours…';
+  const before = accKeys((App.collector.cache || {}).accounts), sid = scopeId();
   try {
     for (const [name, value] of secrets) await App.collector.call('setSecret', { name, value });
-    await runTest(src, 'La clé est enregistrée, mais le test a échoué : ');
+    await runTest(src, 'La clé est enregistrée, mais le test a échoué : ', () => claimNew(before, sid));
   } catch (e) { App.state.cxMsg[src] = { ok: false, text: /inconnue/i.test(e.message) ? 'Ton collecteur doit être mis à jour (voir en haut de la page).' : e.message }; App.render(); }
 };
 /* Messages des services traduits en français, avec la marche à suivre */
@@ -232,9 +301,10 @@ const explain = msg => {
   if (/PayPal/i.test(msg) && /insufficient permissions|NOT_AUTHORIZED|PERMISSION_DENIED/i.test(msg)) return msg.replace(/\s*:\s*[^:]*$/, '') + ' : PayPal refuse l’accès à ton historique. Sur developer.paypal.com → Apps & Credentials → Live → ton app, coche « Transaction search » puis « Save Changes ». PayPal peut mettre quelques heures à l’appliquer : clique ensuite sur « Retester ».';
   return msg;
 };
-async function runTest(src, prefix) {
+async function runTest(src, prefix, after) {
   try {
-    const res = await App.collector.test(src);
+    const res = await App.collector.test(src === 'site' ? 'sites' : src);
+    if (after) after();
     App.state.cxMsg[src] = res.testError ? { ok: false, text: prefix + explain(res.testError) } : { ok: true, text: 'Connecté ✓ Tes données arrivent.' };
   } catch (e) {
     App.state.cxMsg[src] = { ok: false, text: /inconnue/i.test(e.message) ? 'Ton collecteur doit être mis à jour (voir en haut de la page).' : e.message };
@@ -246,7 +316,17 @@ App.act.cxRetest = async el => {
   await runTest(el.dataset.src, 'Le test a échoué : ');
 };
 App.act.cxRemoveKey = async el => {
-  if (!(await App.confirm('Retirer cette connexion ? Les chiffres déjà récupérés restent dans l’application.', { ok: 'Retirer' }))) return;
+  const n = el.dataset.name, many = App.companies().length > 1;
+  const who = (() => {
+    if (!many) return '';
+    if (n === 'META_TOKEN' || n === 'YT_KEY') return ' Attention : cette clé est commune à toutes tes entreprises, elles perdront toutes cette connexion.';
+    const m = /^(STRIPE|PAYPAL|SITE)_(.+)$/.exec(n); if (!m) return '';
+    const kind = m[1] === 'SITE' ? 'host' : m[1].toLowerCase();
+    const id = kind === 'host' ? ((((App.collector.cache || {}).accounts || {}).sites || []).find(d => d.name === m[2]) || {}).host : m[2];
+    const co = id && App.company(ownerOf(kind, id));
+    return co ? ` Elle appartient à ${co.name} uniquement.` : '';
+  })();
+  if (!(await App.confirm('Retirer cette connexion ? Les chiffres déjà récupérés restent dans l’application.' + who, { ok: 'Retirer' }))) return;
   try {
     const r = await App.collector.call('setSecret', { name: el.dataset.name, remove: true });
     if (el.dataset.name === 'YT_KEY') await App.collector.call('setSecret', { name: 'YT_CHANNELS', remove: true });

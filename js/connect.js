@@ -334,15 +334,26 @@ send("v");var last=0;document.addEventListener("click",function(e){var a=e.targe
 /* ---------- Visites du site pour le tableau de bord ----------
    cid : une entreprise (ses sites = son adresse web + les pages de ses tunnels), ou null pour tout. */
 CX.hostOf = u => { const k = nurl(u); return k ? k.split('/')[0] : ''; };
+/* Sites d'une entreprise : son adresse web, les pages de ses tunnels et les sites reliés depuis Connexions */
+CX.hostsOf = cid => {
+  const co = App.company(cid), hosts = new Set();
+  if (co && co.website) hosts.add(CX.hostOf(co.website));
+  ((co && co.links && co.links.host) || []).forEach(h => hosts.add(h));
+  App.list('funnels', f => f.companyId === cid).forEach(f => (f.steps || []).forEach(st => { const h = CX.hostOf(st.url); if (h) hosts.add(h); }));
+  hosts.delete('');
+  return hosts;
+};
+/* À quelle entreprise appartient un site (null : pas encore relié) */
+CX.hostOwner = host => {
+  const h = String(host || '').replace(/^www\./, '').toLowerCase();
+  const c = App.companies({ archived: true }).find(x => CX.hostsOf(x.id).has(h));
+  if (c) return c.id;
+  const active = App.companies();
+  return active.length === 1 ? active[0].id : null;
+};
 CX.visitStats = cid => {
   const cache = CX.cache; if (!cache || !cache.visits) return null;
-  let hosts = null;
-  if (cid) {
-    const co = App.company(cid); hosts = new Set();
-    if (co && co.website) hosts.add(CX.hostOf(co.website));
-    App.list('funnels', f => f.companyId === cid).forEach(f => (f.steps || []).forEach(st => { const h = CX.hostOf(st.url); if (h) hosts.add(h); }));
-    hosts.delete('');
-  }
+  const hosts = cid ? CX.hostsOf(cid) : null;
   const td = D.today(), from = D.add(td, -29), byDay = {}, srcToday = {}, src30 = {}, seen = new Set();
   let any = false;
   Object.values(cache.visits).forEach(([date, page, source, , , visitors]) => {
