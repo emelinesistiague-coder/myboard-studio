@@ -263,7 +263,7 @@ function fieldHTML(f, d) {
         + App.PALETTE().filter(c => !pal.includes(c)).map(c => `<button type="button" class="sw ${cur === c ? 'on' : ''}" style="--c:${c}" data-color="${k}" data-v="${c}"></button>`).join('')
         + `<label class="sw sw-pick ${cur && !all.includes(cur) ? 'on' : ''}" title="Choisir une couleur exacte (code couleur de ta charte)" style="--c:${cur || def}">${ic('plus')}<input type="color" value="${cur || def}" data-colorpick="${k}"></label>`;
       return `<div class="field full"><label>${esc(L)}</label>
-        <div class="brand-preview" style="--b1:${c1};--b2:${c2 || auto}"><span>${esc(d.name || 'Mon entreprise')}</span><i></i><i></i></div>
+        <div class="brand-preview" style="--b1:${c1};--b2:${c2 || auto};--on-b:${App.brand.onColor(c1)}"><span>${esc(d.name || 'Mon entreprise')}</span><i></i><i></i></div>
         <div class="brand-source">
           <div class="brand-src-title">Récupérer les couleurs de ta marque</div>
           <div class="brand-src-row"><input class="input" data-brandurl placeholder="monsite.fr" value="${esc(d.website || '')}" inputmode="url"><button type="button" class="btn sm primary" data-ed="siteColors">${ic('link')} Depuis le site</button></div>

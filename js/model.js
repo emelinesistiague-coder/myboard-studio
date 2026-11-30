@@ -1,12 +1,18 @@
 /* MYBOARD Studio — modèle : modèle d'entreprise, statuts, périmètre, calculs */
 'use strict';
 
-App.COLORS = { gris: "#8a87a0", sable: "#c08a3e", jaune: "#e0a100", orange: "#f2784b", rouge: "#e5484d", rose: "#d9549a", violet: "#7c5cf5", bleu: "#2f7fe0", turquoise: "#0fa5a0", vert: "#14a06f" };
+/* Palette par défaut : couleurs primaires déclinées en pastels (texte foncé posé dessus) */
+App.COLORS = { gris: "#b3aba0", sable: "#e2c497", jaune: "#f2d36b", orange: "#f6b08a", rouge: "#ef9a9a", rose: "#f1a7c4", violet: "#bba4ef", bleu: "#94c4ef", turquoise: "#8ed5c6", vert: "#a3d69c", pistache: "#cfe39a" };
+/* Couleurs vives de l'ancien thème : toujours proposées pour les couleurs de marque */
+App.VIVID = { gris: "#8a87a0", sable: "#c08a3e", jaune: "#e0a100", orange: "#f2784b", rouge: "#e5484d", rose: "#d9549a", violet: "#7c5cf5", bleu: "#2f7fe0", turquoise: "#0fa5a0", vert: "#14a06f" };
+/* Ancienne couleur par défaut → pastel (statuts, catégories, réseaux : jamais la couleur de marque) */
+App.TO_PASTEL = Object.assign(Object.fromEntries(Object.keys(App.VIVID).map(k => [App.VIVID[k], App.COLORS[k]])), { "#6c4cf1": App.COLORS.violet, "#0fa58a": App.COLORS.turquoise });
 /* Anciennes couleurs (avant le nouveau design) → nouvelles, pour les entreprises déjà créées */
 App.OLD_COLORS = { "#8a847b": "#8a87a0", "#a88b5a": "#c08a3e", "#c39a1e": "#e0a100", "#cf7434": "#f2784b", "#bf4f3d": "#e5484d", "#c2557f": "#d9549a", "#7a58b3": "#7c5cf5", "#4570b2": "#2f7fe0", "#2f8f8a": "#0fa5a0", "#4c8752": "#14a06f",
   "#3d5a4c": "#6c4cf1", "#9a5b3f": "#f2784b", "#4a5f8a": "#2f7fe0", "#8a4f6d": "#d9549a", "#6b6a3a": "#e0a100", "#3f7a85": "#0fa58a", "#7a4a3a": "#e5484d", "#555": "#8a87a0" };
-App.COMPANY_COLORS = ["#6c4cf1", "#f2784b", "#0fa58a", "#d9549a", "#2f7fe0", "#e0a100", "#e5484d", "#8a87a0"];
-App.PALETTE = () => [...new Set(App.COMPANY_COLORS.concat(Object.values(App.COLORS)))];
+App.OLD_COMPANY_COLORS = ["#6c4cf1", "#f2784b", "#0fa58a", "#d9549a", "#2f7fe0", "#e0a100", "#e5484d", "#8a87a0"];
+App.COMPANY_COLORS = ["#bba4ef", "#f6b08a", "#8ed5c6", "#f1a7c4", "#94c4ef", "#f2d36b", "#ef9a9a", "#b3aba0"];
+App.PALETTE = () => [...new Set(App.COMPANY_COLORS.concat(Object.values(App.COLORS), Object.values(App.VIVID)))];
 App.PRIORITIES = [
   { id: 'high', label: 'Haute', color: App.COLORS.rouge },
   { id: 'mid', label: 'Moyenne', color: App.COLORS.jaune },
@@ -28,7 +34,7 @@ App.companyTemplate = () => ({
   },
   categories: {
     task: L([['Administratif', 'gris'], ['Création de contenu', 'rose'], ['Commercial', 'bleu'], ['Finances', 'vert'], ['Prise de décision', 'violet'], ['Projet', 'turquoise'], ['Personnel', 'sable']]),
-    event: L([['Rendez-vous', 'bleu'], ['Réunion', 'violet'], ['Session de tournage', 'orange'], ['Session de montage', 'rose'], ['Échéance', 'rouge'], ['Rappel', 'sable']]),
+    event: L([['Rendez-vous', 'bleu'], ['Réunion', 'violet'], ['Session de tournage', 'orange'], ['Session de montage', 'rose'], ['Échéance', 'rouge'], ['Rappel', 'sable'], ['Menu', 'pistache']]),
     post: L([['Éducatif', 'bleu'], ['Inspiration', 'rose'], ['Coulisses', 'sable'], ['Promotion', 'orange'], ['Témoignage', 'turquoise']]),
     script: L([['Éducatif', 'bleu'], ['Inspiration', 'rose'], ['Coulisses', 'sable'], ['Promotion', 'orange'], ['Témoignage', 'turquoise']]),
     revenue: L([['Ventes', 'vert'], ['Prestations', 'bleu'], ['Partenariats', 'violet'], ['Affiliation', 'turquoise'], ['Autre', 'gris']]),
@@ -54,13 +60,29 @@ App.migrateCompanies = () => {
     ['statuses', 'categories'].forEach(g => Object.keys(tpl[g]).forEach(k => { c[g] = c[g] || {}; if (!c[g][k]) { c[g][k] = clone(tpl[g][k]); changed = true; } }));
     const recolor = o => { if (o && typeof o === "object") Object.keys(o).forEach(k => { if (k === "color" && App.OLD_COLORS[o[k]]) { o[k] = App.OLD_COLORS[o[k]]; changed = true; } else if (o[k] && typeof o[k] === "object") recolor(o[k]); }); };
     recolor(c);
+    /* Passage aux pastels (une seule fois) : statuts, catégories et réseaux aux couleurs par défaut.
+       La couleur de marque n'est reprise que si c'était une couleur par défaut jamais personnalisée
+       (pas de palette tirée du site, d'une capture ou du logo, pas de couleur secondaire). */
+    if (!c.pastel) {
+      const toPastel = o => { if (o && typeof o === 'object') Object.keys(o).forEach(k => { if (k === 'color' && App.TO_PASTEL[o[k]]) o[k] = App.TO_PASTEL[o[k]]; else if (o[k] && typeof o[k] === 'object') toPastel(o[k]); }); };
+      toPastel(c.statuses); toPastel(c.categories); toPastel(c.networks);
+      const i = App.OLD_COMPANY_COLORS.indexOf(c.color);
+      if (i >= 0 && !(c.palette || []).length && !c.color2) c.color = App.COMPANY_COLORS[i];
+      c.pastel = 1; changed = true;
+    }
+    /* Étiquette « Menu » pour planifier les repas (ajoutée une fois, supprimable ensuite) */
+    if (!c.menuCat) {
+      const ev = c.categories.event = c.categories.event || [];
+      if (!ev.some(x => x.id === 'menu')) ev.push({ id: 'menu', label: 'Menu', color: App.COLORS.pistache });
+      c.menuCat = 1; changed = true;
+    }
     if (changed) App.put('companies', c, { silent: true });
   });
 };
 
 App.newCompany = (data = {}) => {
   const n = App.companies({ archived: true }).length;
-  return Object.assign({ name: 'Nouvelle entreprise', color: App.COMPANY_COLORS[n % App.COMPANY_COLORS.length], description: '', siret: '', order: n, archived: false }, App.companyTemplate(), data);
+  return Object.assign({ name: 'Nouvelle entreprise', color: App.COMPANY_COLORS[n % App.COMPANY_COLORS.length], description: '', siret: '', order: n, archived: false, pastel: 1, menuCat: 1 }, App.companyTemplate(), data);
 };
 
 /* ---------- Entreprises & périmètre ---------- */
@@ -161,10 +183,10 @@ App.cap = cap;
 
 /* ---------- Finances ---------- */
 App.TX_TYPES = {
-  revenue: { label: 'Revenu', plural: 'Revenus', color: '#4c8752' },
-  expense: { label: 'Dépense', plural: 'Dépenses', color: '#cf7434' },
-  tax: { label: 'Cotisation / taxe', plural: 'Cotisations & taxes', color: '#4570b2' },
-  donation: { label: 'Don', plural: 'Dons', color: '#c2557f' },
+  revenue: { label: 'Revenu', plural: 'Revenus', color: '#8fd0a0' },
+  expense: { label: 'Dépense', plural: 'Dépenses', color: '#f5ad86' },
+  tax: { label: 'Cotisation / taxe', plural: 'Cotisations & taxes', color: '#8fbfec' },
+  donation: { label: 'Don', plural: 'Dons', color: '#ef9fbe' },
 };
 /* Dates d'occurrence d'une opération dans une période (gère les frais récurrents) */
 App.occurrences = (tx, s, e) => {

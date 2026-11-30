@@ -33,6 +33,7 @@ const ICONS = {
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   wallet: '<rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 10h18M16 15h2"/>',
   funnel: '<path d="M3 4h18l-7 8v6l-4 2v-8z"/>',
+  meal: '<path d="M7 3v7M4.5 3v4.5a2.5 2.5 0 0 0 5 0V3M7 10v11M17 21V3c-2.2 1.2-3.5 4-3.5 7.5V14H17"/>',
   gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v9h14v-9M12 8v13M12 8S10 3 7.5 4.5 9 8 12 8zm0 0s2-5 4.5-3.5S15 8 12 8z"/>',
 };
 const ic = (n, cls = 'ico') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
@@ -56,7 +57,7 @@ App.tag = (x, extra = '') => x ? `<span class="tag" style="--c:${x.color}">${esc
 App.avatar = (c, cls = '') => {
   if (!c) return '';
   const ini = esc((c.name || '?').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase());
-  return `<span class="avatar ${cls}" style="--c:${c.color}">${c.logo ? `<img data-file="${c.logo}" alt="">` : ini}</span>`;
+  return `<span class="avatar ${cls}" style="--c:${c.color};--on-c:${App.brand ? App.brand.onColor(c.color) : "#fff"}">${c.logo ? `<img data-file="${c.logo}" alt="">` : ini}</span>`;
 };
 App.cdot = companyId => { if (App.scope() !== 'all') return ''; const c = App.company(companyId); return c ? `<span class="dot" style="--c:${c.color}" title="${esc(c.name)}"></span>` : ''; };
 App.companyName = id => (App.company(id) || {}).name || '';
@@ -265,7 +266,7 @@ App.bindEvents = () => {
     const z = e.target.closest && e.target.closest('[data-drop]'); if (!z || !App.dragging) return;
     e.preventDefault(); z.classList.remove('drop-over');
     const [kind, value] = z.dataset.drop.split('|'); const { coll, id } = App.dragging; App.dragging = null;
-    const item = App.get(coll, id); const h = App.dropHandlers[kind]; if (item && h) h(item, value, coll);
+    const item = App.get(coll, id); const h = App.dropHandlers[kind]; if (item && h) h(item, value, coll, e, z);
   });
   window.addEventListener('hashchange', App.route);
 };

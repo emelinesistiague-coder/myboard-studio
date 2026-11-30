@@ -107,30 +107,43 @@ Brand.chartColors = (pal, c1) => {
   return out.slice(0, 6);
 };
 
+/* Texte posé sur une couleur : foncé ou blanc selon ce qui se lit le mieux */
+Brand.onColor = hex => lum(hex) > .4 ? '#2d2722' : '#ffffff';
+/* Assombrit une couleur jusqu'à un contraste lisible sur fond clair (4,5:1) */
+Brand.inkOf = hex => {
+  const c = Brand.hex2rgb(hex); if (!c) return hex; let [h, s, l] = Brand.rgb2hsl(...c), out = hex;
+  for (let i = 0; i < 40 && (1.05 / (lum(out) + .05)) < 4.6; i++) { l -= .02; out = Brand.hsl2hex(h, Math.min(1, s * (l < .45 ? 1 : 1.04)), l); }
+  return out;
+};
+
 /* ---------- Application du thème ---------- */
-const VARS = ['--brand', '--brand2', '--on-brand', '--on-brand2', '--c-exp', '--s1', '--s2', '--s3', '--s4', '--s5', '--s6'];
+const VARS = ['--brand', '--brand2', '--brand-ink', '--on-brand', '--on-brand2', '--c-exp', '--s1', '--s2', '--s3', '--s4', '--s5', '--s6'];
 Brand.apply = () => {
   const root = document.documentElement, s = App.scope(), c = s !== 'all' ? App.company(s) : null;
   const meta = document.querySelector('meta[name="theme-color"]');
   VARS.forEach(k => root.style.removeProperty(k));
-  if (!c || !Brand.hex2rgb(c.color)) { delete root.dataset.brand; if (meta) meta.content = '#17152b'; return; }
+  if (!c || !Brand.hex2rgb(c.color)) { delete root.dataset.brand; delete root.dataset.brandLight; if (meta) meta.content = '#f4ede2'; return; }
   const c1 = c.color, c2 = Brand.hex2rgb(c.color2) ? c.color2 : Brand.auto2(c1);
   root.dataset.brand = '1';
+  /* Marque claire (pastel) : la barre latérale reste sable, teintée de la couleur */
+  if (lum(c1) > .4) root.dataset.brandLight = '1'; else delete root.dataset.brandLight;
   root.style.setProperty('--brand', c1);
   root.style.setProperty('--brand2', c2);
+  /* Version foncée de la couleur pour le texte et les liens (lisible même si la marque est pastel) */
+  root.style.setProperty('--brand-ink', Brand.inkOf(c1));
   /* Texte posé sur la couleur : blanc ou foncé selon ce qui se lit le mieux */
-  root.style.setProperty('--on-brand', lum(c1) > .4 ? '#17152b' : '#ffffff');
-  root.style.setProperty('--on-brand2', lum(c2) > .4 ? '#17152b' : '#ffffff');
+  root.style.setProperty('--on-brand', Brand.onColor(c1));
+  root.style.setProperty('--on-brand2', Brand.onColor(c2));
   /* Graphiques aux couleurs de la palette, complétés par les couleurs par défaut si elle en compte peu */
   const cc = Brand.chartColors(c.palette, c1);
   if (cc.length >= 2) {
-    const def = ['#6c4cf1', '#f2784b', '#0fa58a', '#e0a100', '#d9549a', '#2f7fe0', '#e5484d', '#14a06f'];
+    const def = ['#b39cee', '#f5ad86', '#86cfbf', '#8fbfec', '#ef9fbe', '#eecb62', '#ef9a9a', '#a3d69c'];
     def.forEach(h => { if (cc.length < 6 && cc.every(o => Brand.dist(o, h) >= 22)) cc.push(h); });
     cc.forEach((h, i) => root.style.setProperty('--s' + (i + 1), h));
   }
   /* Les dépenses gardent une couleur bien distincte du chiffre d'affaires */
   const exp = cc.slice(1).find(h => Brand.dist(h, c1) >= 30);
   const h = hueOf(c1)[0], sat = hueOf(c1)[1];
-  root.style.setProperty('--c-exp', exp || (sat > .15 && hueDist(h, 18) < 50 ? '#2f7fe0' : '#f2784b'));
-  if (meta) meta.content = Brand.hsl2hex(h, Math.min(.5, sat), .1);
+  root.style.setProperty('--c-exp', exp || (sat > .15 && hueDist(h, 18) < 50 ? '#8fbfec' : '#f5ad86'));
+  if (meta) meta.content = lum(c1) > .4 && !matchMedia('(prefers-color-scheme: dark)').matches ? '#f4ede2' : Brand.hsl2hex(h, Math.min(.5, sat), .1);
 };

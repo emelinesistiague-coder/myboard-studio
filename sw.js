@@ -1,6 +1,6 @@
 /* MYBOARD Studio — service worker : l'application fonctionne hors ligne.
    Pense à changer VERSION quand tu modifies un fichier pour forcer la mise à jour. */
-const VERSION = 'myboard-v11';
+const VERSION = 'myboard-v12';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
