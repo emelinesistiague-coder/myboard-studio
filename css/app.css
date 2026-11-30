@@ -254,7 +254,7 @@ details.more[open] summary::before { content: "– "; }
 .month-list .ditems { display: flex; flex-direction: column; gap: 5px; }
 
 /* ---------- Content studio ---------- */
-.studio { display: grid; grid-template-columns: 200px minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+.studio { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 22px; align-items: start; }
 .filters { position: sticky; top: 20px; display: flex; flex-direction: column; gap: 4px; }
 .filters .fopt { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 7px; cursor: pointer; font-size: 13px; color: var(--ink-2); border: 0; background: none; text-align: left; width: 100%; }
 .filters .fgroup { display: flex; flex-direction: column; gap: 4px; }
@@ -346,17 +346,10 @@ details.more[open] summary::before { content: "– "; }
 
 /* ---------- Responsive ---------- */
 @media (max-width: 1280px) {
-  /* Filtres en bandeau au-dessus, aperçu Instagram toujours à droite du planning */
-  .studio { grid-template-columns: minmax(0, 1fr) 280px; }
-  .studio .filters { grid-column: 1 / -1; position: static; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
-  .studio .filters .fgroup { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 2px 4px; }
-  .studio .filters .fgroup { position: relative; padding-left: 88px; }
-  .studio .filters .section-title { position: absolute; left: 0; top: 7px; margin: 0; }
-  .studio .filters .fopt { width: auto; padding: 4px 8px; }
-  .studio .filters .fopt .n { margin-left: 2px; }
+  .studio { grid-template-columns: minmax(0, 1fr) 270px; }
 }
 @media (max-width: 1100px) {
-  .studio { grid-template-columns: minmax(0, 1fr) 240px; gap: 16px; }
+  .studio { grid-template-columns: minmax(0, 1fr) 250px; gap: 16px; }
   .week { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -378,8 +371,6 @@ details.more[open] summary::before { content: "– "; }
   .studio { grid-template-columns: 1fr; }
   .studio .ig { position: static; max-width: 420px; width: 100%; margin: 0 auto; }
   .filters { position: static; }
-  .studio .filters .fgroup { padding-left: 0; }
-  .studio .filters .section-title { position: static; width: 100%; margin: 4px 0 0; }
   .filters .fopt { width: auto; }
   .backlog { position: static; }
   .cal .day { min-height: 64px; padding: 3px; }
@@ -867,3 +858,32 @@ body.tg-dragging, body.tg-dragging * { cursor: grabbing !important; }
 .xp-row b{font-size:13px;font-weight:600;white-space:nowrap}
 .xp-list .link-more{display:inline-flex;margin-top:6px;cursor:pointer}
 @media (max-width:700px){.dash .card.lv{gap:14px 20px}.lv-spark{max-width:none;flex-basis:100%}}
+/* Réseaux sociaux : barre de filtres en menus déroulants */
+.cf-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:14px}
+.fbtn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px 0 12px;border:1px solid var(--line-2);border-radius:99px;background:var(--surface);color:var(--ink-2);font:inherit;font-size:13px;cursor:pointer;transition:background .12s,border-color .12s}
+.fbtn:hover{background:var(--surface-2)}
+.fbtn svg{width:14px;height:14px;opacity:.55}
+.fbtn .dot{width:8px;height:8px}
+.fbtn.on{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 35%,var(--line-2));color:var(--ink)}
+.fbtn.ghost{border-color:transparent;background:none;color:var(--muted);padding:0 8px}
+.fbtn.ghost:hover{color:var(--ink);background:var(--surface-2)}
+.cf-count{margin-left:auto}
+.cf-menu{min-width:250px;padding:6px}
+.mopt-h{display:flex;flex-direction:column;padding:6px 10px 6px;font-weight:600;font-size:13px}
+.mopt-h .small{font-weight:400}
+.cf-menu .mopt{display:flex;align-items:center;gap:10px;width:100%;padding:7px 10px;border:0;background:none;border-radius:8px;cursor:pointer;text-align:left;font:inherit;font-size:13.5px;color:var(--ink)}
+.cf-menu .mopt:hover{background:var(--surface-2)}
+.cf-menu .mopt .n{font-size:11.5px;color:var(--muted)}
+.cf-menu .mopt .tick{width:16px;display:grid;place-items:center;color:var(--accent);opacity:0}
+.cf-menu .mopt .tick svg{width:14px;height:14px}
+.cf-menu .mopt.on{background:var(--accent-soft)}
+.cf-menu .mopt.on .tick{opacity:1}
+.cf-menu .mopt-link{color:var(--muted);font-size:13px}
+.cf-menu .mopt-link svg{width:15px;height:15px}
+.mopt-add{display:flex;gap:6px;padding:4px 4px 2px}
+.mopt-add .input{height:32px;font-size:13px}
+.mopt-add .btn{flex:none}
+@media (max-width:860px){.cf-count{width:100%;margin-left:2px}}
+.cf-menu{overflow-x:hidden}
+.cf-menu .mopt-add .input{flex:1;min-width:0;width:auto}
+.cf-menu .mopt-add .btn{width:auto;flex:none;padding:0 10px;justify-content:center}

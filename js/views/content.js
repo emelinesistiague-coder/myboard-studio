@@ -1,4 +1,4 @@
-/* Réseaux sociaux : filtres (gauche), calendrier éditorial (centre), grille Instagram (droite) */
+/* Réseaux sociaux : filtres en menus déroulants, calendrier éditorial (gauche), grille Instagram (droite) */
 'use strict';
 App.state.cf = { networks: [], statuses: [], categories: [], mode: 'cal' };
 App.state.contentDate = null;
@@ -12,22 +12,14 @@ App.views.content = {
   render() {
     const f = App.state.cf, a = App.state.contentDate || D.today(), all = App.list('posts');
     const posts = all.filter(cMatch);
-    const fopt = (k, x, n) => `<button class="fopt ${f[k].includes(x.id) ? 'on' : ''}" data-act="cfToggle" data-k="${k}" data-v="${x.id}"><span class="dot" style="--c:${x.color}"></span>${esc(x.label)}<span class="n">${n}</span></button>`;
-    const count = (k, id) => all.filter(p => p[k] === id).length;
     const comps = App.scope() === 'all' ? App.companies() : [];
-    const filters = `<div class="filters">
-      ${comps.length > 1 ? `<div class="fgroup"><div class="section-title">Entreprises</div>${comps.map(c => `<button class="fopt" data-act="cfCompany" data-id="${c.id}">${App.avatar(c)}<span>${esc(c.name)}</span><span class="n">${App.list('posts', p => p.companyId === c.id).length}</span></button>`).join('')}</div>` : ''}
-      <div class="fgroup"><div class="section-title">Réseaux</div>${App.networkList().map(n => fopt('networks', n, count('network', n.id))).join('')}</div>
-      <div class="fgroup"><div class="section-title">Statuts</div>${App.statusList('post').map(s => fopt('statuses', s, count('status', s.id))).join('')}</div>
-      <div class="fgroup"><div class="section-title">Catégories</div>${App.catList('post').map(c => fopt('categories', c, count('category', c.id))).join('') || '<div class="small muted">—</div>'}</div>
-      ${f.networks.length + f.statuses.length + f.categories.length ? `<button class="btn sm ghost" data-act="cfReset" style="margin-top:8px">Effacer les filtres</button>` : ''}
-    </div>`;
+    const filters = filterBar(f, all, comps);
     const center = f.mode === 'cal' ? editorialCal(a, posts) : pipeline(posts);
     return `
       <div class="page-head"><div><h1>Réseaux sociaux</h1><div class="sub">Calendrier éditorial et aperçu de ton feed.</div></div>
         <div class="toolbar"><div class="seg"><button class="${f.mode === 'cal' ? 'on' : ''}" data-act="cfMode" data-v="cal">Calendrier</button><button class="${f.mode === 'list' ? 'on' : ''}" data-act="cfMode" data-v="list">Par statut</button></div>
         <button class="btn primary" data-act="newPost">${ic('plus')} Publication</button></div></div>
-      <div class="studio">${filters}<div style="min-width:0">${center}</div>${igGrid()}</div>`;
+      <div class="studio"><div style="min-width:0">${filters}${center}</div>${igGrid()}</div>`;
   },
 };
 
@@ -94,6 +86,51 @@ App.swapPostDates = (a, b) => {
 };
 
 App.act.cfToggle = el => { const arr = App.state.cf[el.dataset.k], v = el.dataset.v, i = arr.indexOf(v); i < 0 ? arr.push(v) : arr.splice(i, 1); App.render(); };
+/* ---------- Filtres : un bouton par famille, qui ouvre une liste à cocher ---------- */
+const CF_GROUPS = { networks: ['Réseau', 'network', () => App.networkList()], statuses: ['Statut', 'status', () => App.statusList('post')], categories: ['Catégorie', 'category', () => App.catList('post')] };
+function filterBar(f, all, comps) {
+  const btn = (k) => {
+    const [label, , list] = CF_GROUPS[k], sel = list().filter(x => f[k].includes(x.id));
+    const txt = !sel.length ? label : sel.length === 1 ? esc(sel[0].label) : `${label} · ${sel.length}`;
+    return `<button class="fbtn ${sel.length ? 'on' : ''}" data-act="cfMenu" data-k="${k}">${sel.length === 1 ? `<span class="dot" style="--c:${sel[0].color}"></span>` : ''}${txt}${ic('down')}</button>`;
+  };
+  const any = f.networks.length + f.statuses.length + f.categories.length;
+  return `<div class="cf-bar">
+    ${comps.length > 1 ? `<button class="fbtn" data-act="cfCompanyMenu">${ic('grid')} Entreprise${ic('down')}</button>` : ''}
+    ${btn('networks')}${btn('statuses')}${btn('categories')}
+    ${any ? `<button class="fbtn ghost" data-act="cfReset">${ic('x')} Effacer</button>` : ''}
+    <span class="cf-count small muted">${plural(all.filter(cMatch).length, 'publication')}${any ? ' filtrée' + (all.filter(cMatch).length > 1 ? 's' : '') : ''}</span>
+  </div>`;
+}
+/* Ajoute une catégorie de publication : à l'entreprise choisie, ou à toutes en vue globale (même identifiant) */
+App.addPostCategory = label => {
+  label = String(label || '').trim(); if (!label) return null;
+  const targets = App.scope() === 'all' ? App.companies() : [App.company(App.scope())].filter(Boolean);
+  if (!targets.length) return null;
+  const exist = App.catList('post').find(c => norm(c.label) === norm(label)); if (exist) return exist;
+  const used = App.catList('post').map(c => c.color), pal = Object.values(App.COLORS);
+  const cat = { id: uid(), label, color: pal.find(c => !used.includes(c)) || pal[used.length % pal.length] };
+  targets.forEach(c => { c.categories.post = c.categories.post || []; c.categories.post.push(clone(cat)); App.put('companies', c, { silent: true }); });
+  return cat;
+};
+App.act.cfMenu = el => {
+  const k = el.dataset.k, [label, field, list] = CF_GROUPS[k], f = App.state.cf, all = App.list('posts');
+  const rows = () => list().map(x => `<button type="button" class="mopt ${f[k].includes(x.id) ? 'on' : ''}" data-v="${x.id}"><span class="dot" style="--c:${x.color}"></span><span class="grow">${esc(x.label)}</span><span class="n">${all.filter(p => p[field] === x.id).length}</span><span class="tick">${ic('check')}</span></button>`).join('') || '<div class="small muted" style="padding:8px 10px">Aucune pour l’instant</div>';
+  const foot = k === 'categories' ? `<hr><div class="mopt-add"><input class="input" placeholder="Nouvelle catégorie…" data-newcat><button type="button" class="btn sm" data-addcat>${ic('plus')}</button></div>
+      <button type="button" class="mopt mopt-link" data-managecat>${ic('gear')}<span class="grow">Renommer, couleurs, supprimer…</span></button>` : '';
+  const m = App.menu(el, [{ html: `<div class="cf-menu-in"><div class="mopt-h">${label}s<span class="small muted">plusieurs choix possibles</span></div><div class="mopt-list">${rows()}</div>${foot}</div>` }]);
+  m.classList.add('cf-menu'); const r = el.getBoundingClientRect(); m.style.left = Math.max(10, Math.min(r.left, innerWidth - m.offsetWidth - 10)) + 'px';
+  const refresh = () => { App.render(); const l = m.querySelector('.mopt-list'); if (l) l.innerHTML = rows(); };
+  const add = () => { const inp = m.querySelector('[data-newcat]'); const c = App.addPostCategory(inp.value); if (!c) { inp.focus(); return; } if (!f.categories.includes(c.id)) { /* reste non filtré */ } inp.value = ''; refresh(); App.toast(`Catégorie « ${c.label} » ajoutée${App.scope() === 'all' && App.companies().length > 1 ? ' à toutes tes entreprises' : ''}`); inp.focus(); };
+  m.addEventListener('click', e => {
+    const o = e.target.closest('.mopt[data-v]');
+    if (o) { const arr = f[k], v = o.dataset.v, i = arr.indexOf(v); i < 0 ? arr.push(v) : arr.splice(i, 1); refresh(); return; }
+    if (e.target.closest('[data-addcat]')) { add(); return; }
+    if (e.target.closest('[data-managecat]')) { App.closeMenu(); App.state.setTab = 'custom'; if (App.scope() !== 'all') App.state.setCompanyId = App.scope(); App.go('settings'); setTimeout(() => { const h = [...document.querySelectorAll('.card-head h3')].find(x => /Catégories · Publications/.test(x.textContent)); if (h) { h.closest('.card').scrollIntoView({ behavior: 'smooth', block: 'center' }); const i = h.closest('.card').querySelector('.inline-add'); i && i.focus({ preventScroll: true }); } }, 120); }
+  });
+  const inp = m.querySelector('[data-newcat]'); if (inp) inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+};
+App.act.cfCompanyMenu = el => App.menu(el, App.companies().map(c => ({ label: esc(c.name), icon: App.avatar(c), fn: () => App.setCompany(c.id) })));
 App.act.cfReset = () => { Object.assign(App.state.cf, { networks: [], statuses: [], categories: [] }); App.render(); };
 App.act.cfMode = el => { App.state.cf.mode = el.dataset.v; App.render(); };
 App.act.cfCompany = el => App.setCompany(el.dataset.id);
