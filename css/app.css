@@ -887,3 +887,4 @@ body.tg-dragging, body.tg-dragging * { cursor: grabbing !important; }
 .cf-menu{overflow-x:hidden}
 .cf-menu .mopt-add .input{flex:1;min-width:0;width:auto}
 .cf-menu .mopt-add .btn{width:auto;flex:none;padding:0 10px;justify-content:center}
+.cx-sales{margin:-4px 0 8px}

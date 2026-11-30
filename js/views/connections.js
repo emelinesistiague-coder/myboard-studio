@@ -143,6 +143,18 @@ function card(id, name, desc, status, body) {
   </div>`;
 }
 const field = (src, k, label, ph, type = 'text') => `<div class="field"><label>${esc(label)}</label><input class="input" data-cxf="${src}:${k}" type="${type}" placeholder="${esc(ph)}" autocomplete="off" spellcheck="false"></div>`;
+/* Ce que le collecteur a vraiment récupéré pour un compte de paiement : pour vérifier d'un coup d'œil */
+const salesLine = (prov, account) => {
+  const all = Object.values((App.collector.cache || {}).sales || {}).filter(x => x.provider === prov && String(x.account) === String(account));
+  const name = prov === 'stripe' ? 'Stripe' : 'PayPal';
+  if (!all.length) return `<div class="small muted cx-sales">Aucune vente reçue de ${name} pour l’instant${prov === 'paypal' ? ' : PayPal met jusqu’à 3 h à rendre une vente visible, et l’option « Transaction search » doit être cochée dans ton app PayPal' : ''}.</div>`;
+  const net = x => (x.amount || 0) - (x.refunded || 0);
+  const last = all.map(x => x.date).sort().pop(), y = D.today().slice(0, 4);
+  const yr = all.filter(x => (x.date || '').startsWith(y));
+  const cur = [...new Set(all.map(x => x.currency).filter(c => c && c !== 'EUR'))];
+  const owner = App.company(ownerOrSingle(prov, account));
+  return `<div class="small muted cx-sales">${plural(all.length, 'vente')} reçue${all.length > 1 ? 's' : ''} · ${eur(yr.reduce((a, x) => a + net(x), 0))} en ${y} · dernière le ${esc(D.fmt(last, { day: 'numeric', month: 'short', year: 'numeric' }))}${owner ? ' · comptée' + (all.length > 1 ? 's' : '') + ' dans ' + esc(owner.name) : ' · <span class="down">pas comptée' + (all.length > 1 ? 's' : '') + ' dans ton CA : choisis l’entreprise juste au-dessus</span>'}${cur.length ? ` · en ${esc(cur.join(', '))} (montants non convertis)` : ''}</div>`;
+};
 const linkSel = (kind, id, label) => {
   const comps = App.companies({ archived: true });
   const cur = App.company(ownerOf(kind, id));
@@ -164,8 +176,8 @@ function keyBody(src, acc) {
     youtube: `<div class="form-grid">${field('youtube', 'key', 'Clé API', 'AIza…', 'password')}${field('youtube', 'channels', 'Chaîne(s)', '@machaine')}</div>`,
   }[src];
   const connected = {
-    stripe: (acc.stripe || []).map(l => linkSel('stripe', l, 'Stripe · ' + l) + rm('STRIPE_' + l)),
-    paypal: (acc.paypal || []).map(l => linkSel('paypal', l, 'PayPal · ' + l) + rm('PAYPAL_' + l)),
+    stripe: (acc.stripe || []).map(l => linkSel('stripe', l, 'Stripe · ' + l) + salesLine('stripe', l) + rm('STRIPE_' + l)),
+    paypal: (acc.paypal || []).map(l => linkSel('paypal', l, 'PayPal · ' + l) + salesLine('paypal', l) + rm('PAYPAL_' + l)),
     meta: [...(acc.ig || []).map(a => linkSel('ig', a.id, 'Instagram · @' + a.username)), ...(acc.ads || []).map(a => linkSel('ads', a.id, 'Compte pub · ' + a.name)), ...(acc.fb || []).map(p => linkSel('fb', p.id, 'Page Facebook · ' + p.name) + `<div class="small muted" style="margin:-4px 0 6px">${App.num(((App.collector.cache.fb || []).find(x => x.id === p.id) || {}).followers || 0)} abonnés</div>`), ...(acc.meta ? [shared('META_TOKEN', 'le token Meta', 'Retirer le token')] : [])],
     youtube: [...(acc.yt || []).map(ch => { const d = ((App.collector.cache.yt || []).find(x => x.id === ch.id) || {}); return linkSel('yt', ch.id, `YouTube · ${ch.name}`) + `<div class="small muted" style="margin:-4px 0 6px">${App.num(d.subscribers)} abonnés · ${App.num(d.views)} vues au total</div>`; }), ...(acc.youtube ? [shared('YT_KEY', 'la clé YouTube', 'Retirer la clé')] : [])],
   }[src];
