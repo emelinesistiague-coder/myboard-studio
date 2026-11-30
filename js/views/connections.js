@@ -132,7 +132,7 @@ function keyBody(src, acc) {
     youtube: [...(acc.yt || []).map(ch => { const d = ((App.collector.cache.yt || []).find(x => x.id === ch.id) || {}); return linkSel('yt', ch.id, `YouTube · ${ch.name}`) + `<div class="small muted" style="margin:-4px 0 6px">${App.num(d.subscribers)} abonnés · ${App.num(d.views)} vues au total</div>`; }), ...(acc.youtube ? [rm('YT_KEY', 'Retirer la clé')] : [])],
   }[src];
   const has = connected.length > 0;
-  return `${has ? `<div class="cx-connected"><div class="small muted" style="margin-bottom:6px">Comptes connectés</div><div class="rows">${connected.join('')}</div></div>` : ''}
+  return `${has ? `<div class="cx-connected"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><span class="small muted grow">Comptes connectés</span><button class="btn sm" data-act="cxRetest" data-src="${src}">${ic('later')} Retester</button></div><div class="rows">${connected.join('')}</div></div>` : ''}
     <details class="cx-add" ${has ? '' : 'open'}><summary>${has ? (src === 'stripe' || src === 'paypal' ? 'Ajouter un autre compte' : 'Remplacer la clé') : 'Comment faire'}</summary>
       ${steps}${form}
       <div class="cx-actions"><button class="btn primary" data-act="cxSaveKey" data-src="${src}">${ic('check')} Enregistrer et tester</button><span class="small muted">La clé est envoyée directement à ton collecteur Google, l’appli ne la garde pas.</span></div>
@@ -224,12 +224,26 @@ App.act.cxSaveKey = async el => {
   el.disabled = true; el.textContent = 'Test en cours…';
   try {
     for (const [name, value] of secrets) await App.collector.call('setSecret', { name, value });
+    await runTest(src, 'La clé est enregistrée, mais le test a échoué : ');
+  } catch (e) { App.state.cxMsg[src] = { ok: false, text: /inconnue/i.test(e.message) ? 'Ton collecteur doit être mis à jour (voir en haut de la page).' : e.message }; App.render(); }
+};
+/* Messages des services traduits en français, avec la marche à suivre */
+const explain = msg => {
+  if (/PayPal/i.test(msg) && /insufficient permissions|NOT_AUTHORIZED|PERMISSION_DENIED/i.test(msg)) return msg.replace(/\s*:\s*[^:]*$/, '') + ' : PayPal refuse l’accès à ton historique. Sur developer.paypal.com → Apps & Credentials → Live → ton app, coche « Transaction search » puis « Save Changes ». PayPal peut mettre quelques heures à l’appliquer : clique ensuite sur « Retester ».';
+  return msg;
+};
+async function runTest(src, prefix) {
+  try {
     const res = await App.collector.test(src);
-    App.state.cxMsg[src] = res.testError ? { ok: false, text: 'La clé est enregistrée, mais le test a échoué : ' + res.testError } : { ok: true, text: 'Connecté ✓ Tes données arrivent.' };
+    App.state.cxMsg[src] = res.testError ? { ok: false, text: prefix + explain(res.testError) } : { ok: true, text: 'Connecté ✓ Tes données arrivent.' };
   } catch (e) {
     App.state.cxMsg[src] = { ok: false, text: /inconnue/i.test(e.message) ? 'Ton collecteur doit être mis à jour (voir en haut de la page).' : e.message };
   }
   App.render();
+}
+App.act.cxRetest = async el => {
+  el.disabled = true; el.textContent = 'Test en cours…';
+  await runTest(el.dataset.src, 'Le test a échoué : ');
 };
 App.act.cxRemoveKey = async el => {
   if (!(await App.confirm('Retirer cette connexion ? Les chiffres déjà récupérés restent dans l’application.', { ok: 'Retirer' }))) return;
