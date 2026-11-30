@@ -256,14 +256,21 @@ function fieldHTML(f, d) {
     case 'seg': return wrap(`<div class="seg">${f.opts.map(o => `<button type="button" class="${v === o.id ? 'on' : ''}" data-seg="${f.k}" data-v="${o.id}">${esc(o.label)}</button>`).join('')}</div>`);
     case 'color': return wrap(`<div class="swatches">${App.PALETTE().map(c => `<button type="button" class="sw ${v === c ? 'on' : ''}" style="--c:${c}" data-color="${f.k}" data-v="${c}"></button>`).join('')}</div>`);
     case 'brand': {
-      const c1 = d.color || App.COMPANY_COLORS[0], c2 = d.color2 || '', auto = App.brand.auto2(c1), pal = d.palette || [];
+      const c1 = d.color || App.COMPANY_COLORS[0], sec = App.brand.colors2(d), c2 = sec[0] || '', auto = App.brand.auto2(c1), pal = d.palette || [];
+      const has2 = h => sec.some(x => x.toLowerCase() === h.toLowerCase());
+      /* Couleurs secondaires : plusieurs au choix (un clic ajoute, un second clic retire) */
+      const sws2 = pal.map(c => `<button type="button" class="sw ${has2(c) ? 'on' : ''}" style="--c:${c}" data-c2="${c}" title="${c}"></button>`).join('')
+        + (pal.length ? '<span class="sw-sep"></span>' : '')
+        + App.PALETTE().filter(c => !pal.includes(c)).map(c => `<button type="button" class="sw ${has2(c) ? 'on' : ''}" style="--c:${c}" data-c2="${c}"></button>`).join('')
+        + `<label class="sw sw-pick" title="Ajouter une couleur exacte (code couleur de ta charte)" style="--c:${auto}">${ic('plus')}<input type="color" value="${auto}" data-c2pick></label>`;
       const all = [...new Set([...pal, ...App.PALETTE()])];
       const sws = (k, cur, def) => pal.map(c => `<button type="button" class="sw ${cur === c ? 'on' : ''}" style="--c:${c}" data-color="${k}" data-v="${c}" title="${c}"></button>`).join('')
         + (pal.length ? '<span class="sw-sep"></span>' : '')
         + App.PALETTE().filter(c => !pal.includes(c)).map(c => `<button type="button" class="sw ${cur === c ? 'on' : ''}" style="--c:${c}" data-color="${k}" data-v="${c}"></button>`).join('')
         + `<label class="sw sw-pick ${cur && !all.includes(cur) ? 'on' : ''}" title="Choisir une couleur exacte (code couleur de ta charte)" style="--c:${cur || def}">${ic('plus')}<input type="color" value="${cur || def}" data-colorpick="${k}"></label>`;
       return `<div class="field full"><label>${esc(L)}</label>
-        <div class="brand-preview" style="--b1:${c1};--b2:${c2 || auto};--on-b:${App.brand.onColor(c1)}"><span>${esc(d.name || 'Mon entreprise')}</span><i></i><i></i></div>
+        <div class="brand-preview" style="${d.defaultTheme ? '--b1:#e4daf8;--b2:#f5c4d7;--on-b:#2d2722' : `--b1:${c1};--b2:${c2 || auto};--on-b:${App.brand.onColor(c1)}`}"><span>${esc(d.name || 'Mon entreprise')}${d.defaultTheme ? ' · couleurs par défaut' : ''}</span><i></i><i></i>${sec.length > 1 ? `<span class="bp-dots">${sec.map(h => `<b style="--c:${h}"></b>`).join('')}</span>` : ''}</div>
+        <div class="brand-reset"><button type="button" class="btn sm" data-ed="brandReset" ${d.defaultTheme ? 'disabled' : ''}>${ic('undo')} Revenir aux couleurs par défaut</button><span class="small muted">${d.defaultTheme ? 'Cette entreprise utilise les couleurs claires de l’appli. Choisis une couleur ci-dessous pour revenir à ta charte.' : 'Fond clair et accents lilas pastel ; ta palette de marque est effacée.'}</span></div>
         <div class="brand-source">
           <div class="brand-src-title">Récupérer les couleurs de ta marque</div>
           <div class="brand-src-row"><input class="input" data-brandurl placeholder="monsite.fr" value="${esc(d.website || '')}" inputmode="url"><button type="button" class="btn sm primary" data-ed="siteColors">${ic('link')} Depuis le site</button></div>
@@ -272,9 +279,12 @@ function fieldHTML(f, d) {
         </div>
         ${pal.length ? `<div class="brand-row"><span class="small muted">Ta palette · ${pal.length} couleur${pal.length > 1 ? 's' : ''}</span>
           <div class="pal-chips">${pal.map(h => `<span class="pal-chip" style="--c:${h}"><i></i>${esc(h.toUpperCase())}</span>`).join('')}<button type="button" class="iconbtn" data-ed="palClear" title="Effacer la palette">${ic('x')}</button></div>
-          <div class="small muted">Elle colore les graphiques de l’entreprise. Choisis ci-dessous laquelle est la principale et la secondaire.</div></div>` : ''}
-        <div class="brand-row"><span class="small muted">Couleur principale</span><div class="swatches">${sws('color', c1, c1)}</div></div>
-        <div class="brand-row"><span class="small muted">Couleur secondaire</span><div class="swatches"><button type="button" class="sw-auto ${!c2 ? 'on' : ''}" data-color="color2" data-v="">Auto</button>${sws('color2', c2, auto)}</div></div>
+          <div class="small muted">Elle colore les graphiques de l’entreprise. Choisis ci-dessous la couleur principale et les secondaires.</div></div>` : ''}
+        <div class="brand-row"><span class="small muted">Couleur principale</span><div class="swatches">${sws('color', d.defaultTheme ? '' : c1, c1)}</div></div>
+        <div class="brand-row"><span class="small muted">Couleurs secondaires · ${sec.length ? `${sec.length} choisie${sec.length > 1 ? 's' : ''}` : 'automatique'}</span>
+          ${sec.length ? `<div class="pal-chips">${sec.map((h, i) => `<span class="pal-chip" style="--c:${h}"><i></i>${i + 1}. ${esc(h.toUpperCase())}<button type="button" class="iconbtn" data-c2rm="${i}" title="Retirer cette couleur">${ic('x')}</button></span>`).join('')}</div>` : ''}
+          <div class="swatches"><button type="button" class="sw-auto ${!sec.length ? 'on' : ''}" data-c2auto="1" title="Une teinte voisine de la principale, calculée automatiquement">Auto</button>${sws2}</div>
+          <div class="small muted">Clique sur plusieurs couleurs pour les ajouter (re-clique pour retirer). La première sert d’accent ; toutes colorent les graphiques, dans cet ordre.</div></div>
         <div class="small muted">Quand tu es sur cette entreprise, toute l’application prend ces couleurs.</div></div>`;
     }
     case 'cover': return `<div><label class="cover-box" style="${f.square ? 'width:96px;aspect-ratio:1' : ''}">${v ? `<img data-file="${v}" alt="">` : `<span>${ic('ul')}<br>${esc(L)}</span>`}<input type="file" accept="image/*" hidden data-cover="${f.k}"></label>${v ? `<button class="btn sm ghost" data-ed="rmcover" data-k="${f.k}" style="margin-top:4px">Retirer</button>` : ''}</div>`;
@@ -336,7 +346,8 @@ function bindEditor(d) {
     App.renderEditor();
   }));
   d.querySelectorAll('[data-brandurl]').forEach(inp => inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); siteColors(dr); } }));
-  d.querySelectorAll('[data-colorpick]').forEach(inp => inp.addEventListener('change', () => { dr[inp.dataset.colorpick] = inp.value; App.renderEditor(); }));
+  d.querySelectorAll('[data-colorpick]').forEach(inp => inp.addEventListener('change', () => { dr[inp.dataset.colorpick] = inp.value; delete dr.defaultTheme; App.renderEditor(); }));
+  d.querySelectorAll('[data-c2pick]').forEach(inp => inp.addEventListener('change', () => { const l = App.brand.colors2(dr); if (!l.some(x => x.toLowerCase() === inp.value.toLowerCase())) l.push(inp.value); setColors2(dr, l); App.renderEditor(); }));
   d.querySelectorAll('[data-addfiles]').forEach(inp => inp.addEventListener('change', async () => {
     const k = inp.dataset.addfiles; dr[k] = dr[k] || [];
     for (const f of inp.files) { if (f.size > 200 * 1024 * 1024) { App.toast(`${f.name} est trop volumineux (200 Mo max)`); continue; } const rec = await App.saveFile(f); dr[k].push(rec.id); }
@@ -355,10 +366,12 @@ function bindEditor(d) {
   if (sa) sa.addEventListener('keydown', e => { if (e.key === 'Enter' && sa.value.trim()) { e.preventDefault(); dr.subtasks = dr.subtasks || []; dr.subtasks.push({ title: sa.value.trim(), done: false }); App.renderEditor(); const n = $('.drawer [data-stadd]'); n && n.focus(); } });
   d.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); App.saveEditor(); } });
 }
+/* Couleurs secondaires (8 au plus) ; color2 garde la première pour la compatibilité */
+function setColors2(dr, list) { dr.colors2 = list.slice(0, 8); dr.color2 = dr.colors2[0] || ''; if (list.length) delete dr.defaultTheme; }
 /* Reprend les couleurs du logo de l'entreprise */
 /* Applique une palette trouvée (logo, site, capture) à la fiche */
 function usePalette(dr, p, src) {
-  dr.palette = p.palette; dr.color = p.color || dr.color; dr.color2 = p.color2 || '';
+  delete dr.defaultTheme; dr.palette = p.palette; dr.color = p.color || dr.color; setColors2(dr, p.colors2 || (p.color2 ? [p.color2] : []));
   App.toast(p.neutral ? `${src} sans couleur vive : sa teinte principale a été reprise` : `${p.palette.length} couleur${p.palette.length > 1 ? 's' : ''} récupérée${p.palette.length > 1 ? 's' : ''} (${src.toLowerCase()}), tu peux les ajuster`);
 }
 async function logoColors(dr, quiet) {
@@ -389,12 +402,18 @@ function onRerender(k) {
 function onEdClick(e) {
   const dr = App.ed && App.ed.draft; if (!dr) return;
   const seg = e.target.closest('[data-seg]'); if (seg) { dr[seg.dataset.seg] = seg.dataset.v; onRerender(seg.dataset.seg); return; }
-  const col = e.target.closest('[data-color]'); if (col) { dr[col.dataset.color] = col.dataset.v; App.renderEditor(); return; }
+  const col = e.target.closest('[data-color]'); if (col) { dr[col.dataset.color] = col.dataset.v; delete dr.defaultTheme; App.renderEditor(); return; }
+  /* Couleurs secondaires multiples */
+  const c2b = e.target.closest('[data-c2]'); if (c2b) { const h = c2b.dataset.c2, l = App.brand.colors2(dr), i = l.findIndex(x => x.toLowerCase() === h.toLowerCase()); if (i >= 0) l.splice(i, 1); else l.push(h); setColors2(dr, l); App.renderEditor(); return; }
+  const c2r = e.target.closest('[data-c2rm]'); if (c2r) { const l = App.brand.colors2(dr); l.splice(+c2r.dataset.c2rm, 1); setColors2(dr, l); App.renderEditor(); return; }
+  if (e.target.closest('[data-c2auto]')) { setColors2(dr, []); App.renderEditor(); return; }
   const b = e.target.closest('[data-ed]'); if (!b) return;
   const a = b.dataset.ed;
   if (a === 'logoColors') { logoColors(dr).then(() => App.renderEditor()); return; }
   if (a === 'siteColors') { siteColors(dr); return; }
   if (a === 'palClear') { dr.palette = []; App.renderEditor(); return; }
+  /* Retour aux couleurs claires par défaut de l'appli (enregistré avec la fiche) */
+  if (a === 'brandReset') { dr.palette = []; setColors2(dr, []); if (!App.COMPANY_COLORS.includes(dr.color)) dr.color = App.COMPANY_COLORS[(dr.order || 0) % App.COMPANY_COLORS.length]; dr.defaultTheme = true; App.renderEditor(); App.toast('Couleurs par défaut rétablies : enregistre la fiche pour valider'); return; }
   if (a === 'close') App.closeEditor();
   if (a === 'cancel') App.closeEditor(true);
   if (a === 'save') App.saveEditor();

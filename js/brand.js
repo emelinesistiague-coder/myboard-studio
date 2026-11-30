@@ -49,8 +49,10 @@ Brand.palette = (weighted, { max = 8, minShare = 0 } = {}) => {
   [dark, light].forEach(g => { if (g && pal.length < max) pal.push(g.hex); });
   if (!pal.length && neutral.length) pal.push(neutral[0].hex);
   const main = chroma[0] ? chroma[0].hex : pal[0] || '';
-  const second = chroma.slice(1).find(g => hueDist(hueOf(g.hex)[0], hueOf(main)[0]) >= 30 || Brand.dist(g.hex, main) > 35);
-  return { palette: pal, color: main, color2: second ? second.hex : '', neutral: !chroma.length };
+  /* Couleurs secondaires : les autres teintes vives, bien distinctes de la principale et entre elles */
+  const seconds = [];
+  chroma.slice(1).forEach(g => { if (seconds.length < 3 && (hueDist(hueOf(g.hex)[0], hueOf(main)[0]) >= 30 || Brand.dist(g.hex, main) > 35) && seconds.every(s => Brand.dist(s, g.hex) >= 22)) seconds.push(g.hex); });
+  return { palette: pal, color: main, color2: seconds[0] || '', colors2: seconds, neutral: !chroma.length };
 };
 
 /* Couleurs dominantes d'une image (logo, capture d'écran du site) */
@@ -107,6 +109,8 @@ Brand.chartColors = (pal, c1) => {
   return out.slice(0, 6);
 };
 
+/* Couleurs secondaires d'une entreprise (liste ; l'ancienne fiche n'en avait qu'une : color2) */
+Brand.colors2 = c => (Array.isArray(c.colors2) ? c.colors2 : (c.color2 ? [c.color2] : [])).filter(h => Brand.hex2rgb(h));
 /* Texte posé sur une couleur : foncé ou blanc selon ce qui se lit le mieux */
 Brand.onColor = hex => lum(hex) > .4 ? '#2d2722' : '#ffffff';
 /* Assombrit une couleur jusqu'à un contraste lisible sur fond clair (4,5:1) */
@@ -122,8 +126,9 @@ Brand.apply = () => {
   const root = document.documentElement, s = App.scope(), c = s !== 'all' ? App.company(s) : null;
   const meta = document.querySelector('meta[name="theme-color"]');
   VARS.forEach(k => root.style.removeProperty(k));
-  if (!c || !Brand.hex2rgb(c.color)) { delete root.dataset.brand; delete root.dataset.brandLight; if (meta) meta.content = '#f4ede2'; return; }
-  const c1 = c.color, c2 = Brand.hex2rgb(c.color2) ? c.color2 : Brand.auto2(c1);
+  /* Fiche remise aux couleurs par défaut : l'appli garde son thème clair */
+  if (!c || !Brand.hex2rgb(c.color) || c.defaultTheme) { delete root.dataset.brand; delete root.dataset.brandLight; if (meta) meta.content = '#fbf9f5'; return; }
+  const c1 = c.color, sec = Brand.colors2(c), c2 = sec[0] || Brand.auto2(c1);
   root.dataset.brand = '1';
   /* Marque claire (pastel) : la barre latérale reste sable, teintée de la couleur */
   if (lum(c1) > .4) root.dataset.brandLight = '1'; else delete root.dataset.brandLight;
@@ -135,7 +140,9 @@ Brand.apply = () => {
   root.style.setProperty('--on-brand', Brand.onColor(c1));
   root.style.setProperty('--on-brand2', Brand.onColor(c2));
   /* Graphiques aux couleurs de la palette, complétés par les couleurs par défaut si elle en compte peu */
-  const cc = Brand.chartColors(c.palette, c1);
+  /* Les couleurs secondaires choisies passent en premier, telles quelles */
+  const cc = [c1, ...sec.filter(h => h.toLowerCase() !== c1.toLowerCase())].slice(0, 6);
+  Brand.chartColors(c.palette, c1).forEach(h => { if (cc.length < 6 && cc.every(o => Brand.dist(o, h) >= 22)) cc.push(h); });
   if (cc.length >= 2) {
     const def = ['#b39cee', '#f5ad86', '#86cfbf', '#8fbfec', '#ef9fbe', '#eecb62', '#ef9a9a', '#a3d69c'];
     def.forEach(h => { if (cc.length < 6 && cc.every(o => Brand.dist(o, h) >= 22)) cc.push(h); });
@@ -145,5 +152,5 @@ Brand.apply = () => {
   const exp = cc.slice(1).find(h => Brand.dist(h, c1) >= 30);
   const h = hueOf(c1)[0], sat = hueOf(c1)[1];
   root.style.setProperty('--c-exp', exp || (sat > .15 && hueDist(h, 18) < 50 ? '#8fbfec' : '#f5ad86'));
-  if (meta) meta.content = lum(c1) > .4 && !matchMedia('(prefers-color-scheme: dark)').matches ? '#f4ede2' : Brand.hsl2hex(h, Math.min(.5, sat), .1);
+  if (meta) meta.content = !matchMedia('(prefers-color-scheme: dark)').matches ? '#fbf9f5' : Brand.hsl2hex(h, Math.min(.5, sat), .1);
 };
