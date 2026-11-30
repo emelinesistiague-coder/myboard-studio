@@ -27,7 +27,7 @@ CX.pull = async ({ refresh } = {}) => {
     await CX.ingest(res);
     c.error = null; App.saveMeta();
   } catch (e) { c.error = String(e.message || e); App.saveMeta(); console.warn(e); }
-  finally { CX.busy = false; if (App.state.view === 'settings') App.render(); }
+  finally { CX.busy = false; if (App.state.view === 'settings' || App.state.view === 'dashboard') App.render(); }
 };
 
 CX.ingest = async res => {
@@ -96,7 +96,7 @@ CX.apply = () => {
     const prov = s.provider === 'stripe' ? 'Stripe' : 'PayPal';
     if (net !== 0) put('transactions', { id: 'auto-sale-' + s.id, type: 'revenue', amount: net, date: s.date, companyId: cid, recur: 'none', category: 'ventes', auto: true,
       label: `${prov} · ${s.description || s.product || 'Vente'}${s.currency && s.currency !== 'EUR' ? ' (' + s.currency + ')' : ''}`, notes: 'Importé automatiquement depuis ' + prov + (s.refunded ? ` — remboursé ${eur(s.refunded)}` : '') });
-    if (s.fee) { const k = s.provider + '|' + s.account + '|' + s.date; fees[k] = fees[k] || { cid, prov, label: s.account, date: s.date, amount: 0 }; fees[k].amount += s.fee; }
+    if (s.fee) { const k = s.provider + '|' + s.account + '|' + s.date; fees[k] = fees[k] || { cid, prov, label: s.account, date: s.date, amount: 0, items: [] }; fees[k].amount += s.fee; fees[k].items.push(s); }
     if (net > 0) {
       const text = norm((s.description || '') + ' ' + (s.product || ''));
       const f = funnels.find(fu => fu.companyId === cid && String(fu.saleKeywords || fu.offer || fu.name || '').split(',').map(x => norm(x.trim())).filter(x => x.length > 2).some(kw => text.includes(kw)));
@@ -104,7 +104,8 @@ CX.apply = () => {
       else CX.unmatchedSales.push(s);
     }
   });
-  Object.entries(fees).forEach(([k, f]) => put('transactions', { id: 'auto-fee-' + sl(k), type: 'expense', amount: Math.round(f.amount * 100) / 100, date: f.date, companyId: f.cid, recur: 'none', category: 'autres-charges', auto: true, label: `Frais ${f.prov}`, notes: 'Commissions de paiement, importées automatiquement.' }));
+  Object.entries(fees).forEach(([k, f]) => put('transactions', { id: 'auto-fee-' + sl(k), type: 'expense', amount: Math.round(f.amount * 100) / 100, date: f.date, companyId: f.cid, recur: 'none', category: 'autres-charges', auto: true, label: `Frais ${f.prov} · commission sur ${f.items.length > 1 ? f.items.length + ' ventes' : 'la vente « ' + String(f.items[0].description || f.items[0].product || 'Vente').slice(0, 50) + ' »'}`,
+    notes: `Commission prélevée automatiquement par ${f.prov} sur ${f.items.length > 1 ? 'tes ventes' : 'ta vente'} du ${D.fmt(f.date, { day: 'numeric', month: 'long', year: 'numeric' })} :\n` + f.items.map(s => `• ${s.description || s.product || 'Vente'} : ${eur(s.amount)} → frais ${eur(s.fee)}`).join('\n') + `\n\nC’est la part que ${f.prov} garde sur chaque paiement reçu (importé depuis tes connexions).` }));
 
   /* 2. Publicités Meta → campagnes (coûts, clics) et dépenses mensuelles */
   const byCamp = {};
@@ -288,6 +289,8 @@ CX.live = () => {
   const tick = async () => {
     const idle = Date.now() - lastAct > 10 * 60 * 1000;
     setTimeout(tick, idle ? 30000 : 5000);
+    /* Tableau de bord ouvert : visites rafraîchies toutes les 2 minutes */
+    if (App.state.view === 'dashboard' && document.visibilityState === 'visible' && navigator.onLine && App.collectorOn() && Date.now() - (cfg().lastPullAt || 0) > 2 * 60 * 1000) CX.pull();
     if (busy || !App.collectorOn() || !navigator.onLine || document.visibilityState !== 'visible' || CX.syncing) return;
     busy = true;
     try {
@@ -327,3 +330,32 @@ else if(!u){u={s:"direct",m:"",c:""};L.setItem(K,JSON.stringify(u))}}
 function send(t){new Image().src=U+"?t="+t+"&p="+encodeURIComponent(location.hostname.replace(/^www\\./,"")+location.pathname)+"&v="+v+"&s="+encodeURIComponent(u.s)+"&m="+encodeURIComponent(u.m)+"&c="+encodeURIComponent(u.c)+"&r="+Math.random()}
 send("v");var last=0;document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a,button,[role=button],input[type=submit]");if(!a||Date.now()-last<1500)return;last=Date.now();send("c")},true)}catch(e){}})();
 </script>`;
+
+/* ---------- Visites du site pour le tableau de bord ----------
+   cid : une entreprise (ses sites = son adresse web + les pages de ses tunnels), ou null pour tout. */
+CX.hostOf = u => { const k = nurl(u); return k ? k.split('/')[0] : ''; };
+CX.visitStats = cid => {
+  const cache = CX.cache; if (!cache || !cache.visits) return null;
+  let hosts = null;
+  if (cid) {
+    const co = App.company(cid); hosts = new Set();
+    if (co && co.website) hosts.add(CX.hostOf(co.website));
+    App.list('funnels', f => f.companyId === cid).forEach(f => (f.steps || []).forEach(st => { const h = CX.hostOf(st.url); if (h) hosts.add(h); }));
+    hosts.delete('');
+  }
+  const td = D.today(), from = D.add(td, -29), byDay = {}, srcToday = {}, src30 = {}, seen = new Set();
+  let any = false;
+  Object.values(cache.visits).forEach(([date, page, source, , , visitors]) => {
+    const h = String(page).split('/')[0].replace(/^www\./, '').toLowerCase(); if (!h) return;
+    if (hosts && !hosts.has(h)) return;
+    any = true; if (date < from) return;
+    const v = +visitors || 0, s = source || 'direct';
+    seen.add(h); byDay[date] = (byDay[date] || 0) + v; src30[s] = (src30[s] || 0) + v;
+    if (date === td) srcToday[s] = (srcToday[s] || 0) + v;
+  });
+  if (!any) return { empty: true, needsSite: !!(hosts && !hosts.size) };
+  const days = []; for (let i = 29; i >= 0; i--) days.push(byDay[D.add(td, -i)] || 0);
+  const sum = a => a.reduce((x, y) => x + y, 0);
+  const top = o => Object.entries(o).sort((a, b) => b[1] - a[1]);
+  return { today: days[29], yesterday: days[28], d7: sum(days.slice(-7)), prev7: sum(days.slice(-14, -7)), d30: sum(days), days, srcToday: top(srcToday), src30: top(src30), hosts: [...seen], at: (cfg().lastPullAt || 0) };
+};

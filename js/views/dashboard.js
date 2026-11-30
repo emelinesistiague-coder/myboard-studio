@@ -94,6 +94,32 @@ const expenseSplit = (r, cid) => {
   if (rest > 0) out.push({ label: 'Autres', value: rest, color: 'var(--muted)' });
   return out;
 };
+/* Dernières dépenses de la période : pour savoir tout de suite à quoi correspond le total */
+const recentExpenses = (r, cid) => {
+  const occ = App.txIn(r.start, r.end, cid).filter(o => o.tx.type === 'expense').sort((a, b) => b.date.localeCompare(a.date) || b.amount - a.amount);
+  if (!occ.length) return '';
+  return `<div class="xp-list"><div class="small muted xp-h">Détail des dépenses</div>${occ.slice(0, 4).map(o => { const c = App.catList('expense', o.tx.companyId).find(x => x.id === o.tx.category);
+    return `<div class="xp-row" data-act="edit" data-coll="transactions" data-id="${o.tx.id}" title="${esc(o.tx.notes || o.tx.label || '')}"><i style="background:${c ? c.color : 'var(--muted)'}"></i><div class="grow"><div class="xp-l">${esc(o.tx.label || 'Dépense')}</div><div class="small muted">${esc(D.fmt(o.date))}${c ? ' · ' + esc(c.label) : ''}</div></div><b>${eur(o.amount)}</b></div>`; }).join('')}
+    ${occ.length > 4 ? `<a class="small link-more" data-act="goFinance" data-tab="expense">Voir les ${occ.length} dépenses ${ic('right')}</a>` : ''}</div>`;
+};
+/* Visites du site en direct (collecteur) */
+const agoTxt = t => { if (!t) return ''; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'à l’instant' : m < 60 ? `il y a ${m} min` : `il y a ${Math.round(m / 60)} h`; };
+const liveVisits = cid => {
+  if (!App.collectorOn() || !App.collector) return '';
+  const st = App.collector.visitStats(cid);
+  const head = `<span class="lv-dot"></span><span class="tile-label">Visites du site · en direct</span>`;
+  if (!st || st.empty) return `<a class="card sp-12 lv lv-empty" href="#/connections">${head}<span class="small muted">${st && st.needsSite ? 'Ajoute l’adresse de ton site dans la fiche entreprise pour voir ses visites ici.' : 'Aucune visite reçue pour l’instant : vérifie le code de suivi dans Connexions.'}</span></a>`;
+  const col = (getComputedStyle(document.documentElement).getPropertyValue('--s4') || '#94c4ef').trim();
+  const d = st.prev7 ? Math.round((st.d7 - st.prev7) / st.prev7 * 100) : null;
+  const src = (st.srcToday.length ? st.srcToday : st.src30).slice(0, 4);
+  return `<div class="card sp-12 lv">
+    <div class="lv-main">${head}<div class="lv-num">${App.num(st.today)}<small> aujourd’hui</small></div><div class="small muted">hier ${App.num(st.yesterday)}${st.at ? ' · mis à jour ' + agoTxt(st.at) : ''}</div></div>
+    <div class="lv-kpi"><span class="small muted">7 derniers jours</span><b>${App.num(st.d7)}</b>${d === null ? '' : `<span class="pill ${d >= 0 ? 'good' : 'bad'}">${d >= 0 ? '↑' : '↓'} ${Math.abs(d)} %</span>`}</div>
+    <div class="lv-kpi"><span class="small muted">30 derniers jours</span><b>${App.num(st.d30)}</b></div>
+    <div class="lv-spark" title="Visiteurs par jour, 30 derniers jours">${V.spark(st.days, { w: 260, h: 54, color: col, fill: .3 })}</div>
+    <div class="lv-src"><span class="small muted">${st.srcToday.length ? 'Sources aujourd’hui' : 'Sources (30 j)'}</span><div>${src.map(([k, v]) => `<span class="chip">${esc(k)} <b>${App.num(v)}</b></span>`).join('') || '<span class="small muted">—</span>'}</div></div>
+  </div>`;
+};
 const dateBadge = d => `<span class="dbadge"><b>${D.parse(d).getDate()}</b><span>${esc(mlabel(d))}</span></span>`;
 
 App.views.dashboard = {
@@ -146,11 +172,13 @@ App.views.dashboard = {
         </div>
 
         <div class="tiles sp-7">
-          <div class="tile" data-act="goFinance"><span class="tile-ic" style="--c:var(--s2)">${ic('wallet')}</span><div class="tile-label">Dépenses</div><div class="tile-value">${eur(cur.expense)}</div><div class="tile-sub">${deltaPill(cur.expense, prev.expense, true) || '<span class="muted">sur la période</span>'}</div></div>
+          <div class="tile" data-act="goFinance" data-tab="expense"><span class="tile-ic" style="--c:var(--s2)">${ic('wallet')}</span><div class="tile-label">Dépenses</div><div class="tile-value">${eur(cur.expense)}</div><div class="tile-sub">${deltaPill(cur.expense, prev.expense, true) || '<span class="muted">sur la période</span>'}</div></div>
           <div class="tile" data-act="goFinance"><span class="tile-ic" style="--c:var(--s4)">${ic('archive')}</span><div class="tile-label">À mettre de côté</div><div class="tile-value">${eur(cur.provision)}</div><div class="tile-sub muted">cotisations et impôts estimés</div></div>
           <a class="tile" href="#/today"><div class="tile-row"><div><span class="tile-ic" style="--c:var(--s3)">${ic('check')}</span><div class="tile-label">Tâches de la semaine</div><div class="tile-value">${weekDone}<small> / ${weekT.length}</small></div></div>${V.ring(weekT.length ? weekDone / weekT.length : 0, { color: 'var(--s3)' })}</div><div class="tile-sub muted">${overdue.length ? `<span class="down">${overdue.length} en retard</span>` : 'aucune en retard'}</div></a>
           <a class="tile" href="#/content"><div class="tile-row"><div><span class="tile-ic" style="--c:var(--s5)">${ic('film')}</span><div class="tile-label">Publications du mois</div><div class="tile-value">${mPub}<small> / ${mPosts.length}</small></div></div>${V.ring(mPosts.length ? mPub / mPosts.length : 0, { color: 'var(--s5)' })}</div><div class="tile-sub muted">publiées / prévues</div></a>
         </div>
+
+        ${liveVisits(cid)}
 
         <div class="card sp-8">
           <div class="card-head"><div><h3>Chiffre d’affaires et dépenses</h3><div class="small muted">par mois</div></div>
@@ -160,7 +188,7 @@ App.views.dashboard = {
 
         <div class="card sp-4">
           <div class="card-head"><div><h3>Où va l’argent</h3><div class="small muted">dépenses · ${esc(r.label.toLowerCase())}</div></div><a href="#/finance" class="link-more">Finances ${ic('right')}</a></div>
-          ${split.length ? V.donut(split, { center: eur(cur.expense), sub: 'dépensés' }) : `<div class="empty-viz">${ic('wallet')}<b>Aucune dépense</b><span>sur cette période.</span></div>`}
+          ${split.length ? V.donut(split, { center: eur(cur.expense), sub: 'dépensés' }) + recentExpenses(r, cid) : `<div class="empty-viz">${ic('wallet')}<b>Aucune dépense</b><span>sur cette période.</span></div>`}
         </div>
 
         <div class="card sp-4">
@@ -203,4 +231,4 @@ App.views.dashboard = {
         <div class="comp-card add" data-act="newCompany">${ic('plus')}<span>Nouvelle entreprise</span></div></div>` : ''}`;
   },
 };
-App.act.goFinance = () => { App.state.finPeriod = clone(App.state.period); App.go('finance'); };
+App.act.goFinance = (b) => { App.state.finPeriod = clone(App.state.period); const t = b && b.dataset && b.dataset.tab; if (t) App.state.finTab = t; App.go('finance'); };
