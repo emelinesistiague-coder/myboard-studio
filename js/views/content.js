@@ -16,10 +16,10 @@ App.views.content = {
     const count = (k, id) => all.filter(p => p[k] === id).length;
     const comps = App.scope() === 'all' ? App.companies() : [];
     const filters = `<div class="filters">
-      ${comps.length > 1 ? `<div class="section-title">Entreprises</div>${comps.map(c => `<button class="fopt" data-act="cfCompany" data-id="${c.id}">${App.avatar(c)}<span>${esc(c.name)}</span><span class="n">${App.list('posts', p => p.companyId === c.id).length}</span></button>`).join('')}` : ''}
-      <div class="section-title">Réseaux</div>${App.networkList().map(n => fopt('networks', n, count('network', n.id))).join('')}
-      <div class="section-title">Statuts</div>${App.statusList('post').map(s => fopt('statuses', s, count('status', s.id))).join('')}
-      <div class="section-title">Catégories</div>${App.catList('post').map(c => fopt('categories', c, count('category', c.id))).join('') || '<div class="small muted">—</div>'}
+      ${comps.length > 1 ? `<div class="fgroup"><div class="section-title">Entreprises</div>${comps.map(c => `<button class="fopt" data-act="cfCompany" data-id="${c.id}">${App.avatar(c)}<span>${esc(c.name)}</span><span class="n">${App.list('posts', p => p.companyId === c.id).length}</span></button>`).join('')}</div>` : ''}
+      <div class="fgroup"><div class="section-title">Réseaux</div>${App.networkList().map(n => fopt('networks', n, count('network', n.id))).join('')}</div>
+      <div class="fgroup"><div class="section-title">Statuts</div>${App.statusList('post').map(s => fopt('statuses', s, count('status', s.id))).join('')}</div>
+      <div class="fgroup"><div class="section-title">Catégories</div>${App.catList('post').map(c => fopt('categories', c, count('category', c.id))).join('') || '<div class="small muted">—</div>'}</div>
       ${f.networks.length + f.statuses.length + f.categories.length ? `<button class="btn sm ghost" data-act="cfReset" style="margin-top:8px">Effacer les filtres</button>` : ''}
     </div>`;
     const center = f.mode === 'cal' ? editorialCal(a, posts) : pipeline(posts);

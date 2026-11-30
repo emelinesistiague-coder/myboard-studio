@@ -257,6 +257,7 @@ details.more[open] summary::before { content: "– "; }
 .studio { display: grid; grid-template-columns: 200px minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
 .filters { position: sticky; top: 20px; display: flex; flex-direction: column; gap: 4px; }
 .filters .fopt { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 7px; cursor: pointer; font-size: 13px; color: var(--ink-2); border: 0; background: none; text-align: left; width: 100%; }
+.filters .fgroup { display: flex; flex-direction: column; gap: 4px; }
 .filters .fopt:hover { background: var(--surface-2); }
 .filters .fopt.on { background: var(--surface); box-shadow: var(--shadow); color: var(--ink); }
 .filters .fopt .n { margin-left: auto; font-size: 11px; color: var(--muted); }
@@ -345,10 +346,17 @@ details.more[open] summary::before { content: "– "; }
 
 /* ---------- Responsive ---------- */
 @media (max-width: 1280px) {
-  .studio { grid-template-columns: 180px minmax(0, 1fr); }
-  .studio .ig { grid-column: 1 / -1; position: static; max-width: 420px; }
+  /* Filtres en bandeau au-dessus, aperçu Instagram toujours à droite du planning */
+  .studio { grid-template-columns: minmax(0, 1fr) 280px; }
+  .studio .filters { grid-column: 1 / -1; position: static; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .studio .filters .fgroup { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 2px 4px; }
+  .studio .filters .fgroup { position: relative; padding-left: 88px; }
+  .studio .filters .section-title { position: absolute; left: 0; top: 7px; margin: 0; }
+  .studio .filters .fopt { width: auto; padding: 4px 8px; }
+  .studio .filters .fopt .n { margin-left: 2px; }
 }
 @media (max-width: 1100px) {
+  .studio { grid-template-columns: minmax(0, 1fr) 240px; gap: 16px; }
   .week { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -368,8 +376,10 @@ details.more[open] summary::before { content: "– "; }
   .week { grid-template-columns: 1fr; }
   .wcol { min-height: 0; }
   .studio { grid-template-columns: 1fr; }
-  .filters { position: static; flex-direction: row; flex-wrap: wrap; }
-  .filters .section-title { width: 100%; margin: 6px 0 0; }
+  .studio .ig { position: static; max-width: 420px; width: 100%; margin: 0 auto; }
+  .filters { position: static; }
+  .studio .filters .fgroup { padding-left: 0; }
+  .studio .filters .section-title { position: static; width: 100%; margin: 4px 0 0; }
   .filters .fopt { width: auto; }
   .backlog { position: static; }
   .cal .day { min-height: 64px; padding: 3px; }
