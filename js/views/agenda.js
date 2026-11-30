@@ -111,7 +111,7 @@ const block = x => {
   const color = isPost ? App.status('post', t).color : itemColor(t);
   return `<div class="tg-ev ${isT ? 'is-task' : ''} ${done ? 'done' : ''} ${isPost ? 'is-post' : ''} ${h < 34 ? 'short' : ''}" style="top:${top}px;height:${h}px;left:calc(${x.col * w}% + 1px);width:calc(${w}% - 3px);--c:${color}" data-tg="${x.coll}|${t.id}" data-s="${x.s}" data-e="${x.e}" title="${esc(t.title || '')}">
     ${isT ? `<button class="check ${done ? 'on' : ''}" data-act="toggleTask" data-id="${t.id}" title="${done ? 'Rouvrir' : 'Marquer comme terminée'}"></button>` : ''}
-    <div class="tg-ev-b"><div class="tg-ev-n">${isPost ? ic('film') + ' ' : ''}${esc(t.title || 'Sans titre')}</div><div class="tg-ev-t">${toHM(x.s)} – ${toHM(x.e)}</div></div>
+    <div class="tg-ev-b"><div class="tg-ev-n">${isPost ? ic('film') + ' ' : ''}${esc(t.title || 'Sans titre')}${t.seriesId ? '<span class="rep" title="Répété">↻</span>' : ''}</div><div class="tg-ev-t">${toHM(x.s)} – ${toHM(x.e)}</div></div>
     ${isPost ? '' : '<div class="tg-rz" title="Glisser pour changer la durée"></div>'}
   </div>`;
 };

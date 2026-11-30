@@ -6,6 +6,7 @@ const companyOpts = d => App.companies({ archived: true }).filter(c => !c.archiv
 const projectOpts = d => [{ id: '', label: 'Aucun projet' }].concat(App.list('projects', p => p.companyId === d.companyId).map(p => ({ id: p.id, label: p.name })));
 const postOpts = d => [{ id: '', label: 'Aucune publication' }].concat(App.list('posts', p => p.companyId === d.companyId).sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 80).map(p => ({ id: p.id, label: `${p.title || 'Sans titre'}${p.date ? ' · ' + D.fmt(p.date) : ''}` })));
 const isTask = d => d.kind !== 'event';
+const isDated = d => (!isTask(d) || d.sched === 'day') && !!d.date;
 
 /* Schémas : chaque fiche est décrite ici, l'éditeur fait le reste */
 App.SCHEMAS = {
@@ -21,6 +22,9 @@ App.SCHEMAS = {
       { k: 'month', label: 'Mois', t: 'month', show: d => isTask(d) && d.sched === 'month' },
       { k: 'time', label: 'Heure', t: 'time', show: d => !isTask(d) || d.sched === 'day' },
       { k: 'duration', label: 'Durée', t: 'text', ph: 'ex. 1 h 30', show: d => !isTask(d) || d.sched === 'day' },
+      { k: 'repeat', label: 'Répéter', t: 'select', rerender: 1, show: d => isDated(d) && !d.seriesId, opts: App.REPEATS },
+      { k: 'repeatUntil', label: d => { const n = App.repeatDates(d).length; return 'Jusqu’au' + (n ? ' (' + (n + 1) + ' fois en tout)' : ''); }, t: 'date', show: d => isDated(d) && !d.seriesId && d.repeat && d.repeat !== 'none' },
+      { k: '_series', t: 'info', full: 1, show: d => !!d.seriesId && isDated(d), html: d => App.seriesBlock(d) },
       { k: 'due', label: 'Échéance', t: 'date', show: isTask },
       { k: 'priority', label: 'Priorité', t: 'select', opts: opt(App.PRIORITIES) },
       { k: 'category', label: 'Catégorie', t: 'select', opts: d => opt(App.catList(isTask(d) ? 'task' : 'event', d.companyId), 'Aucune') },
@@ -396,6 +400,7 @@ function onRerender(k) {
   if (k === 'companyId' || k === 'kind' || k === 'type') { dr.category = ''; const kind = { tasks: 'task', posts: 'post', scripts: 'script', projects: 'project', funnels: 'funnel' }[App.ed.coll]; if (kind && k === 'companyId') { const l = App.statusList(kind, dr.companyId); if (!l.find(s => s.id === dr.status)) dr.status = (l[0] || {}).id; } }
   if (k === 'kind' && dr.kind === 'event') { dr.sched = 'day'; dr.date = dr.date || D.today(); }
   if (k === 'sched') { const td = D.today(); if (dr.sched === 'day' && !dr.date) dr.date = td; if (dr.sched === 'week' && !dr.week) dr.week = D.weekStart(td); if (dr.sched === 'month' && !dr.month) dr.month = td.slice(0, 7); }
+  if (k === 'repeat' && dr.repeat && dr.repeat !== 'none' && dr.date && (!dr.repeatUntil || dr.repeatUntil <= dr.date)) dr.repeatUntil = App.repeatDefaultEnd(dr);
   if (k === 'period') dr.periodValue = dr.period === 'year' ? D.today().slice(0, 4) : D.today().slice(0, 7);
   App.renderEditor();
 }
@@ -446,7 +451,12 @@ App.saveEditor = ({ keepOpen } = {}) => {
     if (App.isDone(dr) && !dr.doneAt) dr.doneAt = Date.now();
     if (!App.isDone(dr)) delete dr.doneAt;
   }
+  if (ed.coll === 'tasks' && dr.repeat && dr.repeat !== 'none' && !dr.seriesId) {
+    if (!isDated(dr)) { delete dr.repeat; delete dr.repeatUntil; }
+    else if (!dr.repeatUntil || dr.repeatUntil <= dr.date) { App.toast('Choisis jusqu’à quand répéter'); return null; }
+  }
   const saved = App.put(ed.coll, dr);
+  if (ed.coll === 'tasks' && saved.repeat && saved.repeat !== 'none' && !saved.seriesId && isDated(saved)) App.makeSeries(saved);
   if (App.afterSave[ed.coll]) App.afterSave[ed.coll](saved);
   if (ed.coll !== 'companies' && dr.companyId) { App.prefs.lastCompany = dr.companyId; App.savePrefs(); }
   if (ed.isNew) App.toast(`${sch.label(dr)} enregistré${['tasks', 'posts', 'notes', 'transactions'].includes(ed.coll) && !(ed.coll === 'tasks' && dr.kind === 'event') && ed.coll !== 'transactions' ? 'e' : ''}`);
@@ -547,4 +557,36 @@ App.convertItems = n => {
     { label: 'Publication', icon: ic('film'), fn: () => done('posts', Object.assign({ title, description: body + link, date: D.today() }, base)) },
     { label: 'Rendez-vous', icon: ic('clock'), fn: () => done('tasks', Object.assign({ kind: 'event', title, description: body + link, sched: 'day', date: D.today(), priority: 'mid' }, base)) },
   ];
+};
+
+/* ---------- Répétitions : bloc d'info et actions sur les occurrences suivantes ---------- */
+const seriesNext = d => App.series(d.seriesId).filter(t => t.id !== d.id && (t.date || '') > (d.date || ''));
+App.seriesBlock = d => {
+  const all = App.series(d.seriesId), i = all.findIndex(t => t.id === d.id), next = seriesNext(d);
+  const what = App.repeatLabel(d.repeat);
+  return `<div class="note-box series-box">${ic('later')}<div class="grow">
+    <div><b>Répété${what ? ' ' + esc(what) : ''}</b> · ${i + 1}<span class="muted"> sur ${all.length}</span></div>
+    <div class="small muted">Tes changements ne concernent que ce jour-ci${next.length ? ', sauf si tu les appliques aux suivants' : ''}.</div>
+    ${next.length ? `<div class="series-acts"><button type="button" class="btn sm" data-ed="seriesApply">${ic('check')} Appliquer aux ${next.length} suivant${next.length > 1 ? 's' : ''}</button><button type="button" class="btn sm" data-ed="seriesDel">${ic('x')} Supprimer les suivants</button></div>` : '<div class="small muted">C’est la dernière répétition.</div>'}
+  </div></div>`;
+};
+const SERIES_KEYS = ['title', 'kind', 'time', 'duration', 'description', 'category', 'priority', 'companyId', 'projectId', 'postId'];
+App.edActions.seriesApply = d => {
+  const s = App.saveEditor({ keepOpen: true }); if (!s) return;
+  const next = seriesNext(s).filter(t => !App.isDone(t));
+  next.forEach(t => {
+    SERIES_KEYS.forEach(k => { if (s[k] === undefined || s[k] === '') delete t[k]; else t[k] = clone(s[k]); });
+    t.subtasks = (s.subtasks || []).map(x => ({ title: x.title, done: false }));
+    App.put('tasks', t, { silent: true });
+  });
+  App.render(); App.renderEditor();
+  App.toast(`${next.length} répétition${next.length > 1 ? 's' : ''} mise${next.length > 1 ? 's' : ''} à jour`);
+};
+App.edActions.seriesDel = async d => {
+  const next = seriesNext(d); if (!next.length) return;
+  if (!await App.confirm(`Supprimer les ${next.length} répétitions après celle-ci ? Elles iront dans la corbeille.`, { ok: 'Supprimer', danger: 1 })) return;
+  const at = Date.now();
+  next.forEach(t => { t.deletedAt = at; App.put('tasks', t, { silent: true }); });
+  App.render(); App.renderEditor();
+  App.toast(`${next.length} répétition${next.length > 1 ? 's' : ''} supprimée${next.length > 1 ? 's' : ''}`, { label: 'Annuler', fn: () => { next.forEach(t => { delete t.deletedAt; App.put('tasks', t, { silent: true }); }); App.render(); if (App.ed) App.renderEditor(); } });
 };

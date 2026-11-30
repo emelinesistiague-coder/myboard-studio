@@ -292,3 +292,45 @@ App.pctFmt = r => r === null || r === undefined || !isFinite(r) ? '—' : (Math.
 App.num = n => new Intl.NumberFormat('fr-FR').format(Math.round(n || 0));
 App.projectTasks = p => App.list('tasks', t => t.projectId === p.id);
 App.projectProgress = p => { const ts = App.projectTasks(p).filter(t => !App.status('task', t).cancelled); return ts.length ? ts.filter(App.isDone).length / ts.length : null; };
+
+/* ---------- Tâches et rendez-vous répétés ----------
+   Chaque répétition est une vraie tâche (cochable, déplaçable à part), reliée aux autres par seriesId. */
+App.REPEATS = [
+  { id: 'none', label: 'Ne pas répéter' },
+  { id: 'daily', label: 'Tous les jours' },
+  { id: 'weekdays', label: 'Du lundi au vendredi' },
+  { id: 'weekly', label: 'Chaque semaine, même jour' },
+  { id: 'monthly', label: 'Chaque mois, même date' },
+];
+App.REPEAT_MAX = 366;
+/* Dates des répétitions suivantes (sans la première) */
+App.repeatDates = t => {
+  const out = [], r = t.repeat, end = t.repeatUntil;
+  if (!t.date || !end || !r || r === 'none' || end <= t.date) return out;
+  for (let i = 1; out.length < App.REPEAT_MAX; i++) {
+    const d = r === 'monthly' ? D.addMonths(t.date, i) : r === 'weekly' ? D.add(t.date, 7 * i) : D.add(t.date, i);
+    if (d > end) break;
+    if (r === 'weekdays' && D.dow(d) > 4) continue;
+    out.push(d);
+  }
+  return out;
+};
+App.repeatDefaultEnd = t => t.repeat === 'monthly' ? D.addMonths(t.date, 5) : t.repeat === 'weekly' ? D.add(t.date, 7 * 7) : D.add(t.date, 6);
+App.repeatLabel = r => ({ daily: 'tous les jours', weekdays: 'du lundi au vendredi', weekly: 'chaque semaine', monthly: 'chaque mois' })[r] || '';
+App.series = id => App.list('tasks', t => t.seriesId === id).sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.time || '').localeCompare(b.time || ''));
+/* Copie d'une occurrence vers une autre date : sous-tâches remises à zéro, fichiers non dupliqués */
+App.seriesCopy = (src, date) => {
+  const c = clone(src);
+  ['id', 'createdAt', 'updatedAt', 'doneAt', 'files', 'txId', 'deletedAt'].forEach(k => delete c[k]);
+  c.date = date; c.status = App.openStatus(c.companyId) || c.status;
+  if (c.subtasks) c.subtasks = c.subtasks.map(s => ({ title: s.title, done: false }));
+  return c;
+};
+App.makeSeries = t => {
+  const dates = App.repeatDates(t); t.seriesId = t.id;
+  App.put('tasks', t, { silent: true });
+  dates.forEach(d => App.put('tasks', App.seriesCopy(t, d), { silent: true }));
+  App.render();
+  setTimeout(() => App.toast(`Répété ${App.repeatLabel(t.repeat)} : ${dates.length + 1} fois jusqu’au ${D.fmt(t.repeatUntil, { day: 'numeric', month: 'long' })}`), 30);
+  return dates.length;
+};

@@ -823,3 +823,7 @@ body.tg-dragging, body.tg-dragging * { cursor: grabbing !important; }
 /* Bouton « Revenir aux couleurs par défaut » (fiche entreprise) */
 .brand-reset { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
 .brand-reset .small { flex: 1; min-width: 180px; }
+.series-box{display:flex;gap:10px;align-items:flex-start}
+.series-box > svg{flex:none;margin-top:2px;color:var(--accent)}
+.series-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.tg-ev-n .rep{opacity:.6;margin-left:3px}
