@@ -147,3 +147,34 @@ App.act.newPost = el => {
   if (App.state.cf.networks.length === 1) extra.network = App.state.cf.networks[0];
   App.quickCreate('post', extra);
 };
+
+/* ---------- Page dédiée d'une publication (vidéo) ---------- */
+App.views.post = {
+  render() {
+    const p = App.get('posts', App.pageId());
+    if (!p || p.deletedAt) return `${App.backLink('#/content')}<div class="page-head"><h1>Publication introuvable</h1></div>`;
+    const st = App.status('post', p), nw = App.network(p), cat = App.cat('post', p), s = p.scriptId && App.get('scripts', p.scriptId);
+    const tasks = App.list('tasks', t => t.postId === p.id).sort((a, b) => App.isDone(a) - App.isDone(b) || (a.date || '9').localeCompare(b.date || '9'));
+    const when = p.date ? App.cap(D.fmt(p.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })) + (p.time ? ' à ' + p.time : '') : 'Pas encore de date';
+    const sec = (label, v) => v ? `<section class="doc-sec"><h3>${label}</h3><div class="doc-text">${esc(v)}</div></section>` : '';
+    const cover = p.cover ? `<img data-file="${p.cover}" alt="">` : p.coverUrl ? `<img src="${esc(safeUrl(p.coverUrl))}" alt="" referrerpolicy="no-referrer">` : '';
+    const body = `${sec('Légende', p.caption)}${sec('Hashtags', p.hashtags)}${sec('Brief', p.description)}${sec('Notes', p.notes)}
+      <section class="doc-sec"><h3>Tâches liées</h3>${tasks.length ? `<div class="rows">${tasks.map(t => App.taskRow(t)).join('')}</div>` : ''}
+        <button class="btn sm ghost" data-act="postAddTask" data-id="${p.id}" style="margin-top:6px">${ic('plus')} Ajouter une tâche</button></section>
+      ${p.igStats ? `<section class="doc-sec">${App.igStatsBlock(p)}</section>` : ''}
+      ${(p.files || []).length ? `<section class="doc-sec"><h3>Fichiers joints</h3><a href="javascript:void 0" data-act="editForm" data-coll="posts" data-id="${p.id}">${plural(p.files.length, 'fichier')} · ouvrir</a></section>` : ''}`;
+    return `${App.backLink('#/content')}
+      <div class="doc ${cover ? 'with-cover' : ''}">
+        <div class="doc-meta">${App.tag(st)}${nw ? `<span><span class="dot" style="--c:${nw.color}"></span> ${esc(nw.label)}</span>` : ''}${cat ? `<span>${esc(cat.label)}</span>` : ''}</div>
+        <h1 class="doc-title">${esc(p.title || 'Sans titre')}</h1>
+        <div class="doc-when">${esc(when)}</div>
+        <div class="doc-actions"><button class="btn" data-act="editForm" data-coll="posts" data-id="${p.id}">Modifier</button>
+          ${s && !s.deletedAt ? `<button class="btn ghost" data-act="edit" data-coll="scripts" data-id="${s.id}">${ic('script')} Voir le script</button>` : ''}</div>
+        ${cover ? `<div class="post-page"><div class="post-cover">${cover}</div><div>${body}</div></div>` : body}
+      </div>`;
+  },
+};
+App.act.postAddTask = el => {
+  const p = App.get('posts', el.dataset.id); if (!p) return;
+  App.quickCreate('task', { companyId: p.companyId, postId: p.id, title: 'Préparer : ' + (p.title || ''), sched: p.date ? 'day' : 'none', date: p.date ? D.add(p.date, -1) : undefined, category: 'creation-de-contenu' });
+};

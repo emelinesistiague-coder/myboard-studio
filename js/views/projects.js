@@ -46,13 +46,16 @@ App.act.newProject = el => App.quickCreate('project', el && el.dataset.s ? { sta
 App.act.newGoal = () => App.edit('goals', { companyId: App.defaultCompanyId(), metric: 'revenue', period: 'month', periodValue: D.today().slice(0, 7) }, { isNew: true });
 
 /* Page dédiée d'un projet : #/project?id=… */
-App.projectId = () => new URLSearchParams(location.hash.split('?')[1] || '').get('id');
+App.projectId = () => App.pageId();
+/* Date d'une tâche pour le tri chronologique (sans date : à la fin) */
+const taskWhen = t => (t.sched === 'day' || App.isEvent(t)) && t.date ? t.date + (t.time || '') : App.taskEnd(t) ? App.taskEnd(t) + '~' : t.due || '9999';
+const byWhen = (a, b) => taskWhen(a).localeCompare(taskWhen(b)) || (a.createdAt || 0) - (b.createdAt || 0);
 App.views.project = {
   render() {
     const p = App.get('projects', App.projectId());
     if (!p || p.deletedAt) return `<div class="page-head"><div><a href="#/projects" class="small muted">${ic('left')} Projets & objectifs</a><h1>Projet introuvable</h1></div></div>`;
     const td = D.today(), st = App.status('project', p), c = App.company(p.companyId), pr = App.projectProgress(p);
-    const ts = App.sortTasks(App.projectTasks(p).filter(t => !App.status('task', t).cancelled));
+    const ts = App.projectTasks(p).filter(t => !App.status('task', t).cancelled).sort(byWhen);
     const open = ts.filter(t => !App.isDone(t)), done = ts.filter(App.isDone);
     const late = open.filter(t => (App.taskEnd(t) && App.taskEnd(t) < td) || (t.due && t.due < td));
     const dueIn = p.dueDate ? Math.round((new Date(p.dueDate) - new Date(td)) / 864e5) : null;
@@ -61,11 +64,11 @@ App.views.project = {
     const rows = list => `<div class="rows">${list.map(t => App.taskRow(t, { hideProject: true })).join('')}</div>`;
     const dates = [p.startDate && 'Début ' + D.fmt(p.startDate, { day: 'numeric', month: 'long', year: 'numeric' }), p.dueDate && 'Échéance ' + D.fmt(p.dueDate, { day: 'numeric', month: 'long', year: 'numeric' })].filter(Boolean).join(' · ');
     return `
-      <a href="#/projects" class="small muted" style="display:inline-flex;align-items:center;gap:4px;margin-bottom:10px">${ic('left')} Projets & objectifs</a>
+      ${App.backLink('#/projects')}
       <div class="page-head"><div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px">${c ? `${App.avatar(c)}<span class="small muted">${esc(c.name)}</span>` : ''}${App.tag(st)}${p.priority === 'high' ? App.tag(App.priority('high')) : ''}</div>
           <h1>${esc(p.name || 'Sans titre')}</h1>${dates ? `<div class="sub">${esc(dates)}</div>` : ''}</div>
-        <button class="btn" data-act="edit" data-coll="projects" data-id="${p.id}">Modifier le projet</button></div>
+        <button class="btn" data-act="editForm" data-coll="projects" data-id="${p.id}">Modifier le projet</button></div>
       <div class="card" style="margin-bottom:18px">
         <div class="mini-kpis">${k(pr === null ? '—' : Math.round(pr * 100) + ' %', 'avancement')}${k(open.length, open.length > 1 ? 'tâches restantes' : 'tâche restante')}${k(done.length, done.length > 1 ? 'terminées' : 'terminée')}${k(late.length, 'en retard', late.length ? 'down' : '')}${k(esc(dueTxt), 'échéance', dueIn !== null && dueIn < 0 && !st.done ? 'down' : '')}</div>
         <div class="progress" style="margin-top:14px"><i style="width:${(pr || 0) * 100}%"></i></div>
@@ -81,7 +84,7 @@ App.views.project = {
           <div class="section-title">Description</div>
           ${p.description ? `<div class="note"><div class="body">${esc(p.description)}</div></div>` : '<div class="empty">Pas de description.</div>'}
           ${p.notes ? `<div class="section-title">Notes</div><div class="note"><div class="body">${esc(p.notes)}</div></div>` : ''}
-          ${(p.files || []).length ? `<div class="section-title">Fichiers joints</div><div class="small muted">${plural(p.files.length, 'fichier')} · <a href="javascript:void 0" data-act="edit" data-coll="projects" data-id="${p.id}">ouvrir</a></div>` : ''}
+          ${(p.files || []).length ? `<div class="section-title">Fichiers joints</div><div class="small muted">${plural(p.files.length, 'fichier')} · <a href="javascript:void 0" data-act="editForm" data-coll="projects" data-id="${p.id}">ouvrir</a></div>` : ''}
         </div>
       </div>`;
   },

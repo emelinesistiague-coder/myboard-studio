@@ -145,7 +145,7 @@ App.renderSidebar = () => {
       </button>
     </div>
     <nav class="nav">
-      ${App.NAV.map(([k, l, i]) => `<a href="#/${k}" class="${(App.state.view === 'project' ? 'projects' : App.state.view) === k ? 'active' : ''}">${ic(i)}<span>${l}</span>${k === 'today' && nToday ? `<span class="count">${nToday}</span>` : ''}${k === 'ideas' && nIdeas ? `<span class="count">${nIdeas}</span>` : ''}</a>`).join('')}
+      ${App.NAV.map(([k, l, i]) => `<a href="#/${k}" class="${App.navOf(App.state.view) === k ? 'active' : ''}">${ic(i)}<span>${l}</span>${k === 'today' && nToday ? `<span class="count">${nToday}</span>` : ''}${k === 'ideas' && nIdeas ? `<span class="count">${nIdeas}</span>` : ''}</a>`).join('')}
     </nav>
     <div class="sidebar-foot">
       ${(() => { const st = App.collector.status(); return `<a href="#/connections" id="sync-badge" class="sync-badge ${st.cls}" title="Synchronisation entre tes appareils"><i></i><span>${esc(st.label)}</span></a>`; })()}
@@ -166,7 +166,7 @@ App.render = () => {
   const y = window.scrollY, same = App._lastView === App.state.view;
   const focusKey = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.focuskey;
   main.innerHTML = v.render();
-  $('#mobile-title').textContent = (App.NAV.find(n => n[0] === (App.state.view === 'project' ? 'projects' : App.state.view)) || ['', 'Paramètres'])[1];
+  $('#mobile-title').textContent = (App.NAV.find(n => n[0] === App.navOf(App.state.view)) || ['', 'Paramètres'])[1];
   document.title = 'MYBOARD Studio';
   App.hydrateFiles(main);
   if (v.after) v.after(main);
@@ -284,6 +284,7 @@ App.dropHandlers = {
 App.route = () => {
   const v = (location.hash.replace(/^#\/?/, '').split('?')[0]) || 'dashboard';
   App.state.view = App.views[v] ? v : 'dashboard';
+  if (!App.PAGE_OF[App.state.view]) App.backHash = location.hash || '#/dashboard';
   $('#shell') && $('#shell').classList.remove('nav-open');
   App.closeEditor && App.closeEditor(true);
   App.render();
@@ -303,7 +304,15 @@ App.act.switchCompany = el => {
 App.setCompany = id => { App.state.company = id; if (id !== 'all') { App.prefs.lastCompany = id; } App.persistState(); App.render(); };
 App.act.toggleTask = el => { const t = App.get('tasks', el.dataset.id); if (t) App.toggleTask(t); };
 App.act.focusTask = el => { const t = App.get('tasks', el.dataset.id); if (!t) return; const td = D.today(); t.focus = t.focus === td ? null : td; App.put('tasks', t); };
-App.act.edit = el => App.edit(el.dataset.coll, App.get(el.dataset.coll, el.dataset.id));
+/* Projets, scripts et publications s'ouvrent sur leur propre page ; « Modifier » ouvre la fiche */
+App.PAGES = { projects: 'project', scripts: 'script', posts: 'post' };
+App.PAGE_OF = { project: 'projects', script: 'scripts', post: 'content' };
+App.navOf = v => App.PAGE_OF[v] || v;
+App.pageId = () => new URLSearchParams(location.hash.split('?')[1] || '').get('id');
+App.openPage = (coll, id) => { location.hash = '#/' + App.PAGES[coll] + '?id=' + id; };
+App.act.edit = el => { const coll = el.dataset.coll, o = App.get(coll, el.dataset.id); if (App.PAGES[coll] && o) App.openPage(coll, o.id); else App.edit(coll, o); };
+App.act.editForm = el => App.edit(el.dataset.coll, App.get(el.dataset.coll, el.dataset.id));
+App.backLink = fallback => { const h = App.backHash || fallback, v = h.replace(/^#\/?/, '').split('?')[0] || 'dashboard', n = App.NAV.find(x => x[0] === v); return `<a href="${h}" class="back-link">${ic('left')} ${esc(n ? n[1] : 'Retour')}</a>`; };
 
 /* Reporter / planifier une tâche */
 App.postponeItems = (t, after) => {
