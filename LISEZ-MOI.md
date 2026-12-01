@@ -28,6 +28,16 @@ Un petit collecteur gratuit tourne sur ton compte Google et récupère toutes le
 
 Installation pas à pas (environ 15 minutes) : [collecteur/GUIDE.md](collecteur/GUIDE.md). Ensuite : **Paramètres → Connexions**.
 
+## Travailler avec Claude directement dans MYBOARD
+
+Une fois le collecteur installé, Claude (Claude Code, ouvert sur le dossier MYBOARD Studio) peut lire tes scripts et publications et y ajouter ceux que vous préparez ensemble, sans fichier à importer.
+
+1. **Paramètres → Connexions → Relier Claude → Fichier de liaison** (à faire une seule fois).
+2. Dis à Claude « relie MYBOARD ». Il range la liaison à l'abri (jamais envoyée sur GitHub) et supprime le fichier téléchargé.
+3. Ensuite, chaque mois : « prépare les scripts de janvier pour BAYRATI et mets-les dans MYBOARD ». Ce que tu modifies dans l'appli, Claude le relit avant de réviser.
+
+Outil utilisé : `outils/myboard.js`. Il passe par ton collecteur Google, comme la synchro entre ordinateur et téléphone.
+
 ## Sauvegarder tes données (important)
 
 Les données sont stockées dans le navigateur de cet appareil. Pour les protéger :

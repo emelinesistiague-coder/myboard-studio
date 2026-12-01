@@ -5,3 +5,6 @@ desktop.ini
 
 # Paquets d’import personnels (contenu privé)
 *import MYBOARD*.json
+
+# Fichier de liaison Claude (contient la clé du collecteur)
+myboard-claude*.json

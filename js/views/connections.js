@@ -111,6 +111,10 @@ function baseOn(c, cache, st) {
       <div><b>Relier un autre appareil</b><div class="small muted">Copie ce lien, envoie-le-toi (message privé, e-mail à toi-même) et ouvre-le sur ton téléphone. C’est tout. Garde-le pour toi : il contient ta clé.</div></div>
       <button class="btn sm primary" data-act="cxCopyLink">${ic('link')} Copier le lien</button>
     </div>
+    <div class="cx-phone">
+      <div><b>Relier Claude</b><div class="small muted">Pour que Claude (Claude Code, dans le dossier MYBOARD Studio) lise tes scripts et publications et ajoute directement ceux que vous préparez ensemble. Télécharge le fichier de liaison puis dis à Claude « relie MYBOARD ». Garde-le pour toi : il contient ta clé.</div></div>
+      <button class="btn sm" data-act="cxClaudeFile">${ic('dl')} Fichier de liaison</button>
+    </div>
     ${old ? `<div class="cx-update">${ic('star')}<div class="grow"><b>Nouvelle version du collecteur</b><div class="small">Elle apporte la synchro en direct, YouTube, Facebook et la saisie des clés depuis l’appli. Copie le code, colle-le à la place de l’ancien dans Apps Script, enregistre, puis <i>Déployer → Gérer les déploiements → ✏ → Version : Nouvelle version → Déployer</i>. L’URL ne change pas.</div></div><button class="btn sm primary" data-act="cxCopyCode">Copier le code</button></div>` : ''}
     ${c.error ? `<p class="down small">Collecte : ${esc(c.error)}</p>` : ''}${c.syncError ? `<p class="down small">Synchronisation : ${esc(c.syncError)}</p>` : ''}
   </div>`;
@@ -265,6 +269,12 @@ App.act.cxCopyCode = async () => {
 };
 App.act.cxCopySnippet = () => App.collectorOn() ? copy(App.collector.snippet(), 'Code de suivi copié') : App.toast('Connecte d’abord ton collecteur');
 App.act.cxCopyUtm = () => copy(UTM_META, 'Paramètres copiés');
+App.act.cxClaudeFile = () => {
+  const c = App.meta.collector || {};
+  if (!App.collectorOn()) { App.toast('Connecte d’abord ton collecteur'); return; }
+  App.download('myboard-claude.json', JSON.stringify({ app: 'myboard-claude', url: c.url, key: c.key }), 'application/json');
+  App.toast('Fichier téléchargé : dis maintenant à Claude « relie MYBOARD »');
+};
 App.act.cxCopyLink = () => copy(App.collector.connectLink(), 'Lien copié : ouvre-le sur ton téléphone');
 App.act.cxLink = el => {
   linkTo(el.dataset.kind, el.dataset.id, el.value);

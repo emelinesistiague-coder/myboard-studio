@@ -1,0 +1,172 @@
+#!/usr/bin/env node
+/* MYBOARD Studio — liaison avec Claude (Claude Code)
+   Lit et écrit dans MYBOARD en passant par ton collecteur Google (la même synchronisation
+   que celle qui relie ordinateur et téléphone). Aucune dépendance : Node.js suffit.
+
+   node outils/myboard.js relier [fichier]        enregistre la liaison (fichier « myboard-claude.json » téléchargé
+                                                  depuis Paramètres → Connexions → Relier Claude ; cherché aussi dans Téléchargements)
+   node outils/myboard.js etat                    vérifie la liaison, liste les entreprises et ce qu'elles contiennent
+   node outils/myboard.js lire [--entreprise X] [--type scripts,posts] [--depuis AAAA-MM-JJ]
+                                                  écrit le contenu dans .claude/myboard-lecture.json et affiche un résumé
+   node outils/myboard.js envoyer paquet.json [--remplacer] [--essai]
+                                                  ajoute les éléments du paquet (même format que « Importer des éléments »).
+                                                  Un élément déjà présent est laissé tel quel, sauf avec --remplacer.
+                                                  --essai : montre ce qui serait envoyé, sans rien envoyer.
+*/
+'use strict';
+const fs = require('fs'), path = require('path'), os = require('os');
+
+const ROOT = path.resolve(__dirname, '..');
+const LINK = path.join(ROOT, '.claude', 'myboard-connexion.json');
+const COLLS = ['companies', 'tasks', 'posts', 'scripts', 'notes', 'projects', 'goals', 'transactions', 'funnels', 'funnelStats', 'campaigns'];
+const KIND = { scripts: 'script', posts: 'post', notes: 'note', projects: 'project', tasks: 'task' };
+const PASTEL = { gris: '#b3aba0', sable: '#e2c497', jaune: '#f2d36b', orange: '#f6b08a', rouge: '#ef9a9a', rose: '#f1a7c4', violet: '#bba4ef', bleu: '#94c4ef', turquoise: '#8ed5c6', vert: '#a3d69c', pistache: '#cfe39a' };
+
+const norm = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const slug = s => norm(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const die = m => { console.error('✗ ' + m); process.exit(1); };
+const args = process.argv.slice(2), cmd = args[0];
+const opt = k => { const i = args.indexOf('--' + k); return i < 0 ? null : (args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : true); };
+
+/* ---------- Liaison ---------- */
+function readLinkFile(f) {
+  const j = JSON.parse(fs.readFileSync(f, 'utf8'));
+  if (j.app !== 'myboard-claude' || !j.url || !j.key) die(`${f} n'est pas un fichier de liaison MYBOARD`);
+  return j;
+}
+function link() {
+  if (!fs.existsSync(LINK)) die('MYBOARD n’est pas encore relié. Dans l’appli : Paramètres → Connexions → « Relier Claude », puis : node outils/myboard.js relier');
+  return readLinkFile(LINK);
+}
+function relier(src) {
+  if (!src) {
+    const dirs = [ROOT, path.join(os.homedir(), 'Downloads'), path.join(os.homedir(), 'Téléchargements')];
+    const found = dirs.flatMap(d => { try { return fs.readdirSync(d).filter(n => /^myboard-claude.*\.json$/i.test(n)).map(n => path.join(d, n)); } catch (e) { return []; } })
+      .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+    if (!found.length) die('Fichier « myboard-claude.json » introuvable (dossier MYBOARD Studio ou Téléchargements).');
+    src = found[0];
+  }
+  const j = readLinkFile(src);
+  fs.mkdirSync(path.dirname(LINK), { recursive: true });
+  fs.writeFileSync(LINK, JSON.stringify(j));
+  try { if (path.resolve(src) !== LINK) fs.unlinkSync(src); } catch (e) { }
+  console.log('✓ Liaison enregistrée (' + path.relative(ROOT, LINK) + ', jamais envoyée sur GitHub). Le fichier téléchargé a été supprimé.');
+}
+
+/* ---------- Appels au collecteur ---------- */
+async function call(action, body = {}) {
+  const { url, key } = link();
+  const r = await fetch(url, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({}, body, { action, key })) });
+  const txt = await r.text(); let j;
+  try { j = JSON.parse(txt); } catch (e) { die('Réponse inattendue du collecteur (HTTP ' + r.status + ')'); }
+  if (!j.ok) die(j.error || 'Le collecteur a refusé la demande');
+  return j;
+}
+/* Tout le contenu synchronisé (une synchro sans rien envoyer ne modifie rien) */
+async function snapshot() {
+  const res = await call('sync', { since: 0, items: {}, purged: [] });
+  const data = {}; COLLS.forEach(c => data[c] = (res.items[c] || []).filter(o => !o.deletedAt));
+  return { data, files: new Set(res.files || []) };
+}
+const companyOf = (data, name) => {
+  const all = data.companies;
+  if (!name) return null;
+  const w = norm(name);
+  return all.find(c => norm(c.name) === w) || all.find(c => norm(c.name).includes(w)) || die(`Entreprise « ${name} » introuvable. Entreprises : ${all.map(c => c.name).join(', ')}`);
+};
+
+/* ---------- Commandes ---------- */
+async function etat() {
+  const { data, files } = await snapshot();
+  console.log('✓ Collecteur joignable, liaison valide.');
+  data.companies.filter(c => !c.archived).forEach(c => {
+    const n = coll => data[coll].filter(o => o.companyId === c.id).length;
+    console.log(`- ${c.name} : ${n('scripts')} scripts, ${n('posts')} publications, ${n('tasks')} tâches, ${n('notes')} notes, ${n('projects')} projets`);
+  });
+  console.log(`  ${files.size} fichiers joints sur le Drive.`);
+}
+
+async function lire() {
+  const { data } = await snapshot();
+  const c = companyOf(data, opt('entreprise'));
+  const types = String(opt('type') || 'scripts,posts,tasks,notes,projects').split(',').map(s => s.trim()).filter(t => KIND[t]);
+  const depuis = opt('depuis');
+  const label = (list, id) => ((list || []).find(x => x.id === id) || {}).label || '';
+  const out = { lecture: new Date().toISOString(), entreprises: data.companies.map(x => ({ id: x.id, name: x.name, archived: !!x.archived, statuses: x.statuses, categories: x.categories, networks: x.networks })) };
+  types.forEach(t => {
+    out[t] = data[t].filter(o => (!c || o.companyId === c.id) && (!depuis || (o.date || o.startDate || o.month || '9999') >= depuis || new Date(o.updatedAt || 0).toISOString().slice(0, 10) >= depuis))
+      .map(o => {
+        const co = data.companies.find(x => x.id === o.companyId) || {};
+        const k = t === 'tasks' ? (o.kind === 'event' ? 'event' : 'task') : KIND[t];
+        const x = Object.assign({}, o, { _entreprise: co.name, _statut: label((co.statuses || {})[t === 'tasks' ? 'task' : KIND[t]], o.status), _categorie: label((co.categories || {})[k], o.category), _reseau: label(co.networks, o.network) });
+        delete x._s; return x;
+      });
+  });
+  const f = path.join(ROOT, '.claude', 'myboard-lecture.json');
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, JSON.stringify(out, null, 1));
+  types.forEach(t => {
+    console.log(`\n${t} (${out[t].length})`);
+    out[t].sort((a, b) => String(a.date || a.month || a.title || a.name).localeCompare(String(b.date || b.month || b.title || b.name)))
+      .forEach(o => console.log(`  ${o.id}  ${o.date || o.month || ''}  [${o._statut || '—'}${o._categorie ? ' · ' + o._categorie : ''}]  ${o.title || o.name || String(o.body || '').slice(0, 60)}  (${o._entreprise})`));
+  });
+  console.log(`\nDétail complet : ${path.relative(ROOT, f)}`);
+}
+
+async function envoyer() {
+  const file = args[1]; if (!file || file.startsWith('--')) die('Indique le paquet : node outils/myboard.js envoyer paquet.json');
+  const j = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (j.app !== 'myboard-studio' || j.kind !== 'items' || !j.items) die('Ce fichier n’est pas un paquet d’éléments MYBOARD');
+  const replace = !!opt('remplacer'), dry = !!opt('essai');
+  const { data, files: remoteFiles } = await snapshot();
+  const c = JSON.parse(JSON.stringify(companyOf(data, j.company) || die('Le paquet doit nommer son entreprise (« company »)')));
+  const now = Date.now(), items = {}, report = [];
+  /* Catégories demandées par le paquet */
+  let catAdded = [];
+  Object.entries(j.categories || {}).forEach(([kind, list]) => {
+    const arr = c.categories[kind] = c.categories[kind] || [];
+    list.forEach(x => { if (!arr.some(y => norm(y.label) === norm(x.label))) { arr.push({ id: slug(x.label), label: x.label, color: PASTEL[x.color] || x.color || PASTEL.gris }); catAdded.push(`${kind} « ${x.label} »`); } });
+  });
+  if (catAdded.length) { c.updatedAt = now; items.companies = [c]; }
+  const byLabel = (list, v) => { if (!v) return ''; const f = (list || []).find(x => norm(x.label) === norm(v) || x.id === v); return f ? f.id : ''; };
+  const firstOpen = l => ((l || []).find(s => !s.done) || (l || [])[0] || {}).id;
+  let added = 0, updated = 0, skipped = 0;
+  Object.entries(j.items).forEach(([coll, list]) => {
+    if (!KIND[coll]) { report.push(`  ! type ignoré : ${coll}`); return; }
+    const kind = KIND[coll];
+    (list || []).forEach(src => {
+      const cur = src.id && data[coll].find(o => o.id === src.id);
+      if (cur && !replace) { skipped++; return; }
+      if (cur && cur.companyId !== c.id) die(`${src.id} appartient à une autre entreprise`);
+      const o = Object.assign({}, cur && replace ? cur : {}, src, { companyId: c.id });
+      if (!o.id) o.id = 'claude-' + now.toString(36) + Math.random().toString(36).slice(2, 8);
+      if (coll === 'tasks') { o.kind = o.kind || 'task'; o.status = byLabel(c.statuses.task, src.status) || (cur && cur.status) || firstOpen(c.statuses.task); o.category = byLabel(c.categories[o.kind === 'event' ? 'event' : 'task'], src.category) || (cur && !('category' in src) ? cur.category : ''); }
+      else {
+        if (c.statuses[kind]) o.status = byLabel(c.statuses[kind], src.status) || (cur && cur.status) || (c.statuses[kind][0] || {}).id;
+        o.category = byLabel(c.categories[kind], src.category) || (cur && !('category' in src) ? cur.category : '');
+      }
+      if ('network' in src) o.network = byLabel(c.networks, src.network);
+      if (src.status && !o.status) report.push(`  ! statut « ${src.status} » inconnu pour ${o.title || o.name}`);
+      if (src.category && !o.category) report.push(`  ! catégorie « ${src.category} » inconnue pour ${o.title || o.name}`);
+      o.createdAt = (cur && cur.createdAt) || now; o.updatedAt = now; delete o.deletedAt; delete o._s;
+      (items[coll] = items[coll] || []).push(o); cur ? updated++ : added++;
+      report.push(`  ${cur ? '~' : '+'} ${coll.padEnd(8)} ${o.date || o.month || ''} ${o.title || o.name || String(o.body || '').slice(0, 50)}`);
+    });
+  });
+  const newFiles = (j.files || []).filter(f => !remoteFiles.has(f.id));
+  console.log(`${c.name} : ${added} à ajouter, ${updated} à mettre à jour, ${skipped} déjà présents (laissés tels quels)${catAdded.length ? ', catégories créées : ' + catAdded.join(', ') : ''}, ${newFiles.length} image(s).`);
+  report.forEach(l => console.log(l));
+  if (dry) { console.log('\nEssai : rien n’a été envoyé.'); return; }
+  for (const f of newFiles) await call('putFile', { id: f.id, name: f.name, type: f.type, data: String(f.data).replace(/^data:[^,]*,/, '') });
+  if (Object.keys(items).length) await call('sync', { since: now, items, purged: [] });
+  console.log('\n✓ Envoyé. Ça apparaît dans MYBOARD à la prochaine synchro (quelques secondes si l’appli est ouverte).');
+}
+
+(async () => {
+  if (typeof fetch !== 'function') die('Node.js 18 ou plus récent est nécessaire.');
+  if (cmd === 'relier') return relier(args[1]);
+  if (cmd === 'etat') return etat();
+  if (cmd === 'lire') return lire();
+  if (cmd === 'envoyer') return envoyer();
+  console.log(fs.readFileSync(__filename, 'utf8').split('*/')[0].replace(/^[\s\S]*?\/\*/, '').trim());
+})().catch(e => die(e.message || e));
