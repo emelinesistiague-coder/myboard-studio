@@ -90,7 +90,9 @@ function dataTab() {
       <div class="toolbar"><button class="btn primary" data-act="exportJSON">${ic('dl')} Exporter une sauvegarde complète</button><button class="btn" data-act="importJSON">${ic('ul')} Restaurer…</button></div>
       <div class="small muted" style="margin-top:10px" id="storage-info">Espace utilisé : calcul…</div>
       <div class="small muted" id="persist-info"></div>
-      <div class="note-box" style="margin-top:12px">Pour passer de l’ordinateur au téléphone : exporte la sauvegarde ici, puis utilise <b>Restaurer</b> sur l’autre appareil.</div></div>
+      <div class="note-box" style="margin-top:12px">Pour passer de l’ordinateur au téléphone : exporte la sauvegarde ici, puis utilise <b>Restaurer</b> sur l’autre appareil.</div>
+      <div class="toolbar" style="margin-top:14px"><button class="btn" data-act="importItems">${ic('plus')} Importer des éléments…</button></div>
+      <div class="small muted" style="margin-top:6px">Ajoute des scripts, publications, notes ou projets préparés ailleurs (fichier .json), sans rien effacer. Un élément déjà présent n’est jamais remplacé.</div></div>
     <div class="card"><div class="card-head"><h3>Affichage</h3></div>
       <div class="seg">${[['auto', 'Automatique'], ['light', 'Clair'], ['dark', 'Sombre']].map(([k, l]) => `<button class="${theme === k ? 'on' : ''}" data-act="setTheme" data-v="${k}">${l}</button>`).join('')}</div>
       <div class="section-title">Raccourcis clavier</div>
@@ -197,6 +199,54 @@ App.act.importJSON = () => {
     for (const f of j.files || []) { const blob = await (await fetch(f.data)).blob(); await DB.put('files', { id: f.id, name: f.name, type: f.type, size: f.size, createdAt: f.createdAt, blob }); }
     App.urlCache.clear(); App.state.company = 'all'; App.persistState();
     App.toast('Sauvegarde restaurée'); App.go('dashboard');
+  };
+  inp.click();
+};
+/* Import par ajout : un paquet d'éléments (scripts, publications, notes, projets, tâches) pour une entreprise.
+   Statuts, catégories et réseaux sont donnés par leur nom ; une catégorie absente est créée. */
+const ITEM_KIND = { scripts: 'script', posts: 'post', notes: 'note', projects: 'project', tasks: 'task' };
+App.act.importItems = () => {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
+  inp.onchange = async () => {
+    const file = inp.files[0]; if (!file) return;
+    let j; try { j = JSON.parse(await file.text()); } catch (e) { App.toast('Fichier illisible'); return; }
+    if (j.app !== 'myboard-studio' || j.kind !== 'items' || !j.items) { App.toast('Ce fichier n’est pas un paquet d’éléments MYBOARD'); return; }
+    const want = norm(j.company || '');
+    let c = App.companies({ archived: true }).find(x => norm(x.name) === want) || App.companies({ archived: true }).find(x => want && norm(x.name).includes(want));
+    const count = Object.values(j.items).reduce((n, l) => n + (l || []).length, 0);
+    if (!c) {
+      if (!(await App.confirm(`L’entreprise « ${j.company} » n’existe pas encore. La créer et y ajouter ${plural(count, 'élément')} ?`, { ok: 'Créer et importer' }))) return;
+      c = App.put('companies', App.newCompany({ name: j.company }), { silent: true });
+    } else if (!(await App.confirm(`Ajouter ${plural(count, 'élément')} à ${c.name} ? Rien ne sera effacé.`, { ok: 'Importer' }))) return;
+    /* Catégories demandées par le paquet */
+    let changed = false;
+    Object.entries(j.categories || {}).forEach(([kind, list]) => {
+      const arr = c.categories[kind] = c.categories[kind] || [];
+      list.forEach(x => { if (!arr.some(y => norm(y.label) === norm(x.label))) { arr.push({ id: slug(x.label), label: x.label, color: App.COLORS[x.color] || x.color || App.COLORS.gris }); changed = true; } });
+    });
+    if (changed) App.put('companies', c, { silent: true });
+    const byLabel = (list, v) => { if (!v) return ''; const f = (list || []).find(x => norm(x.label) === norm(v) || x.id === v); return f ? f.id : ''; };
+    for (const f of j.files || []) {
+      if (await DB.get('files', f.id)) continue;
+      const blob = await (await fetch(f.data)).blob();
+      await DB.put('files', { id: f.id, name: f.name, type: f.type || blob.type, size: blob.size, blob, createdAt: Date.now() });
+    }
+    let added = 0, skipped = 0;
+    Object.entries(j.items).forEach(([coll, list]) => {
+      if (!ITEM_KIND[coll] || !App.data[coll]) return;
+      const kind = ITEM_KIND[coll];
+      (list || []).forEach(src => {
+        if (src.id && App.get(coll, src.id) && !App.get(coll, src.id).deletedAt) { skipped++; return; }
+        const o = Object.assign({}, src, { companyId: c.id });
+        if (coll === 'tasks') { o.status = byLabel(c.statuses.task, src.status) || App.openStatus(c.id); o.category = byLabel(c.categories[o.kind === 'event' ? 'event' : 'task'], src.category); }
+        else { if (c.statuses[kind]) o.status = byLabel(c.statuses[kind], src.status) || (c.statuses[kind][0] || {}).id; o.category = byLabel(c.categories[kind], src.category); }
+        if ('network' in src) o.network = byLabel(c.networks, src.network);
+        delete o.createdAt; delete o.updatedAt; delete o.deletedAt;
+        App.put(coll, o, { silent: true }); added++;
+      });
+    });
+    App.toast(`${plural(added, 'élément ajouté', 'éléments ajoutés')} à ${c.name}${skipped ? ` · ${skipped} déjà présent${skipped > 1 ? 's' : ''}` : ''}`);
+    App.render();
   };
   inp.click();
 };

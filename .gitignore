@@ -2,3 +2,6 @@
 *.log
 Thumbs.db
 desktop.ini
+
+# Paquets d’import personnels (contenu privé)
+*import MYBOARD*.json
