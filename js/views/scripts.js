@@ -24,11 +24,11 @@ App.views.scripts = {
     list.forEach(s => { const m = App.scriptMonth(s) || 'none'; if (!groups.has(m)) groups.set(m, []); groups.get(m).push(s); });
     const keys = [...groups.keys()].sort((a, b) => (a === 'none') - (b === 'none') || a.localeCompare(b));
     const row = s => {
-      const st = App.status('script', s), p = scriptPost(s);
+      const st = App.status('script', s), cat = App.cat('script', s), p = scriptPost(s);
       return `<div class="srow" data-act="edit" data-coll="scripts" data-id="${s.id}">
         ${dayBadge(p && p.date)}
         <div class="grow"><div class="srow-title">${App.cdot(s.companyId)} ${esc(s.title || 'Sans titre')}</div>${s.hook || s.concept ? `<div class="srow-sub">${esc(s.hook || s.concept)}</div>` : ''}</div>
-        ${App.tag(st)}</div>`;
+        <div class="srow-tags">${cat ? App.tag(cat).replace('class="tag"', 'class="tag cat"') : ''}${App.tag(st).replace('class="tag"', 'class="tag st"')}</div></div>`;
     };
     const any = f.q || f.status || f.category || f.network || f.month;
     return `
@@ -56,7 +56,7 @@ App.views.script = {
     const empty = !['concept', 'objective', 'hook', 'script', 'scenes', 'onScreen', 'cta', 'notes'].some(k => s[k]);
     return `${App.backLink('#/scripts')}
       <div class="doc">
-        <div class="doc-meta">${App.tag(st)}${nw ? `<span><span class="dot" style="--c:${nw.color}"></span> ${esc(nw.label)}</span>` : ''}${cat ? `<span>${esc(cat.label)}</span>` : ''}</div>
+        <div class="doc-meta">${App.tag(st)}${nw ? `<span><span class="dot" style="--c:${nw.color}"></span> ${esc(nw.label)}</span>` : ''}${cat ? App.tag(cat) : ''}</div>
         <h1 class="doc-title">${esc(s.title || 'Sans titre')}</h1>
         ${when ? `<div class="doc-when">${esc(when)}</div>` : ''}
         <div class="doc-actions"><button class="btn" data-act="editForm" data-coll="scripts" data-id="${s.id}">Modifier</button>
