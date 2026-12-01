@@ -224,6 +224,7 @@ App.act.importItems = () => {
       const arr = c.categories[kind] = c.categories[kind] || [];
       list.forEach(x => { if (!arr.some(y => norm(y.label) === norm(x.label))) { arr.push({ id: slug(x.label), label: x.label, color: App.COLORS[x.color] || x.color || App.COLORS.gris }); changed = true; } });
     });
+    (j.networks || []).forEach(x => { if (!c.networks.some(y => norm(y.label) === norm(x.label))) { c.networks.push({ id: slug(x.label), label: x.label, color: App.COLORS[x.color] || x.color || App.COLORS.gris }); changed = true; } });
     if (changed) App.put('companies', c, { silent: true });
     const byLabel = (list, v) => { if (!v) return ''; const f = (list || []).find(x => norm(x.label) === norm(v) || x.id === v); return f ? f.id : ''; };
     for (const f of j.files || []) {

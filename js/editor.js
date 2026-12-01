@@ -61,6 +61,7 @@ App.SCHEMAS = {
       { k: 'network', label: 'Réseau social', t: 'select', opts: d => opt(App.networkList(d.companyId), 'Choisir…') },
       { k: 'status', label: 'Statut du script', t: 'select', opts: d => opt(App.statusList('script', d.companyId)) },
       { k: 'category', label: 'Catégorie', t: 'select', opts: d => opt(App.catList('script', d.companyId), 'Aucune') },
+      { k: 'month', label: 'Mois de publication', t: 'month' },
       { k: 'concept', label: 'Concept de la vidéo', t: 'textarea', full: 1, rows: 2 },
       { k: 'objective', label: 'Objectif du contenu', t: 'text', full: 1, ph: 'Faire connaître, vendre, fidéliser…' },
       { k: 'hook', label: 'Accroche (hook)', t: 'textarea', full: 1, rows: 2 },

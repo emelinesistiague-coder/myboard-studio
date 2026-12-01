@@ -127,6 +127,7 @@ async function envoyer() {
     const arr = c.categories[kind] = c.categories[kind] || [];
     list.forEach(x => { if (!arr.some(y => norm(y.label) === norm(x.label))) { arr.push({ id: slug(x.label), label: x.label, color: PASTEL[x.color] || x.color || PASTEL.gris }); catAdded.push(`${kind} « ${x.label} »`); } });
   });
+  (j.networks || []).forEach(x => { if (!c.networks.some(y => norm(y.label) === norm(x.label))) { c.networks.push({ id: slug(x.label), label: x.label, color: PASTEL[x.color] || x.color || PASTEL.gris }); catAdded.push(`réseau « ${x.label} »`); } });
   if (catAdded.length) { c.updatedAt = now; items.companies = [c]; }
   const byLabel = (list, v) => { if (!v) return ''; const f = (list || []).find(x => norm(x.label) === norm(v) || x.id === v); return f ? f.id : ''; };
   const firstOpen = l => ((l || []).find(s => !s.done) || (l || [])[0] || {}).id;
@@ -154,7 +155,7 @@ async function envoyer() {
     });
   });
   const newFiles = (j.files || []).filter(f => !remoteFiles.has(f.id));
-  console.log(`${c.name} : ${added} à ajouter, ${updated} à mettre à jour, ${skipped} déjà présents (laissés tels quels)${catAdded.length ? ', catégories créées : ' + catAdded.join(', ') : ''}, ${newFiles.length} image(s).`);
+  console.log(`${c.name} : ${added} à ajouter, ${updated} à mettre à jour, ${skipped} déjà présents (laissés tels quels)${catAdded.length ? ', créés : ' + catAdded.join(', ') : ''}, ${newFiles.length} image(s).`);
   report.forEach(l => console.log(l));
   if (dry) { console.log('\nEssai : rien n’a été envoyé.'); return; }
   for (const f of newFiles) await call('putFile', { id: f.id, name: f.name, type: f.type, data: String(f.data).replace(/^data:[^,]*,/, '') });
