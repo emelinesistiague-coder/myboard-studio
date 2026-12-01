@@ -25,7 +25,7 @@ const prio = p => ({ high: 0, mid: 1, low: 2 }[p.priority] ?? 1);
 function projectCard(p) {
   const pr = App.projectProgress(p), ts = App.projectTasks(p), open = ts.filter(t => !App.isDone(t)).length, td = D.today();
   const late = p.dueDate && p.dueDate < td && !App.status('project', p).done;
-  return `<div class="icard" draggable="true" data-drag="projects|${p.id}" data-act="edit" data-coll="projects" data-id="${p.id}">
+  return `<div class="icard" draggable="true" data-drag="projects|${p.id}" data-act="openProject" data-id="${p.id}">
     <div style="display:flex;gap:6px;align-items:center">${App.cdot(p.companyId)}<h3 style="flex:1">${esc(p.name)}</h3>${p.priority === 'high' ? App.tag(App.priority('high')) : ''}</div>
     ${p.description ? `<div class="desc">${esc(p.description)}</div>` : ''}
     ${pr !== null ? `<div class="progress"><i style="width:${pr * 100}%"></i></div>` : ''}
@@ -44,3 +44,51 @@ function goalCard(g) {
 }
 App.act.newProject = el => App.quickCreate('project', el && el.dataset.s ? { status: el.dataset.s } : {});
 App.act.newGoal = () => App.edit('goals', { companyId: App.defaultCompanyId(), metric: 'revenue', period: 'month', periodValue: D.today().slice(0, 7) }, { isNew: true });
+
+/* Page dédiée d'un projet : #/project?id=… */
+App.projectId = () => new URLSearchParams(location.hash.split('?')[1] || '').get('id');
+App.views.project = {
+  render() {
+    const p = App.get('projects', App.projectId());
+    if (!p || p.deletedAt) return `<div class="page-head"><div><a href="#/projects" class="small muted">${ic('left')} Projets & objectifs</a><h1>Projet introuvable</h1></div></div>`;
+    const td = D.today(), st = App.status('project', p), c = App.company(p.companyId), pr = App.projectProgress(p);
+    const ts = App.sortTasks(App.projectTasks(p).filter(t => !App.status('task', t).cancelled));
+    const open = ts.filter(t => !App.isDone(t)), done = ts.filter(App.isDone);
+    const late = open.filter(t => (App.taskEnd(t) && App.taskEnd(t) < td) || (t.due && t.due < td));
+    const dueIn = p.dueDate ? Math.round((new Date(p.dueDate) - new Date(td)) / 864e5) : null;
+    const dueTxt = dueIn === null ? '—' : dueIn < 0 ? `dépassée de ${plural(-dueIn, 'jour')}` : dueIn === 0 ? 'aujourd’hui' : `dans ${plural(dueIn, 'jour')}`;
+    const k = (v, l, cls = '') => `<div><b class="${cls}">${v}</b><span>${l}</span></div>`;
+    const rows = list => `<div class="rows">${list.map(t => App.taskRow(t, { hideProject: true })).join('')}</div>`;
+    const dates = [p.startDate && 'Début ' + D.fmt(p.startDate, { day: 'numeric', month: 'long', year: 'numeric' }), p.dueDate && 'Échéance ' + D.fmt(p.dueDate, { day: 'numeric', month: 'long', year: 'numeric' })].filter(Boolean).join(' · ');
+    return `
+      <a href="#/projects" class="small muted" style="display:inline-flex;align-items:center;gap:4px;margin-bottom:10px">${ic('left')} Projets & objectifs</a>
+      <div class="page-head"><div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px">${c ? `${App.avatar(c)}<span class="small muted">${esc(c.name)}</span>` : ''}${App.tag(st)}${p.priority === 'high' ? App.tag(App.priority('high')) : ''}</div>
+          <h1>${esc(p.name || 'Sans titre')}</h1>${dates ? `<div class="sub">${esc(dates)}</div>` : ''}</div>
+        <button class="btn" data-act="edit" data-coll="projects" data-id="${p.id}">Modifier le projet</button></div>
+      <div class="card" style="margin-bottom:18px">
+        <div class="mini-kpis">${k(pr === null ? '—' : Math.round(pr * 100) + ' %', 'avancement')}${k(open.length, open.length > 1 ? 'tâches restantes' : 'tâche restante')}${k(done.length, done.length > 1 ? 'terminées' : 'terminée')}${k(late.length, 'en retard', late.length ? 'down' : '')}${k(esc(dueTxt), 'échéance', dueIn !== null && dueIn < 0 && !st.done ? 'down' : '')}</div>
+        <div class="progress" style="margin-top:14px"><i style="width:${(pr || 0) * 100}%"></i></div>
+      </div>
+      <div class="grid proj-page">
+        <div class="card">
+          <div class="section-title">À faire<span>${open.length}</span></div>
+          ${open.length ? rows(open) : `<div class="empty">${ts.length ? 'Toutes les tâches sont terminées 🎉' : 'Aucune tâche pour l’instant. Ajoute les étapes du projet ci-dessous.'}</div>`}
+          <div style="display:flex;gap:6px;margin-top:8px"><input class="inline-add" data-projadd="1" placeholder="+ Ajouter une tâche au projet" style="flex:1" onkeydown="if(event.key==='Enter'){event.preventDefault();App.act.projAddTask()}"><button class="btn sm" data-act="projAddTask">Ajouter</button></div>
+          ${done.length ? `<details class="more" style="margin-top:16px"><summary>Terminées (${done.length})</summary>${rows(done)}</details>` : ''}
+        </div>
+        <div class="card">
+          <div class="section-title">Description</div>
+          ${p.description ? `<div class="note"><div class="body">${esc(p.description)}</div></div>` : '<div class="empty">Pas de description.</div>'}
+          ${p.notes ? `<div class="section-title">Notes</div><div class="note"><div class="body">${esc(p.notes)}</div></div>` : ''}
+          ${(p.files || []).length ? `<div class="section-title">Fichiers joints</div><div class="small muted">${plural(p.files.length, 'fichier')} · <a href="javascript:void 0" data-act="edit" data-coll="projects" data-id="${p.id}">ouvrir</a></div>` : ''}
+        </div>
+      </div>`;
+  },
+};
+App.act.openProject = el => { location.hash = '#/project?id=' + el.dataset.id; };
+App.act.projAddTask = () => {
+  const p = App.get('projects', App.projectId()), inp = $('[data-projadd]'), v = inp && inp.value.trim(); if (!p || !v) return;
+  App.put('tasks', { kind: 'task', title: v, companyId: p.companyId, projectId: p.id, sched: 'none', priority: 'mid', status: App.openStatus(p.companyId) });
+  const n = $('[data-projadd]'); n && n.focus();
+};

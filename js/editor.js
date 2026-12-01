@@ -461,7 +461,7 @@ App.saveEditor = ({ keepOpen } = {}) => {
   if (App.afterSave[ed.coll]) App.afterSave[ed.coll](saved);
   if (ed.coll !== 'companies' && dr.companyId) { App.prefs.lastCompany = dr.companyId; App.savePrefs(); }
   if (ed.isNew) App.toast(`${sch.label(dr)} enregistré${['tasks', 'posts', 'notes', 'transactions'].includes(ed.coll) && !(ed.coll === 'tasks' && dr.kind === 'event') && ed.coll !== 'transactions' ? 'e' : ''}`);
-  if (keepOpen) { ed.isNew = false; ed.orig = JSON.stringify(dr); App.renderEditor(); } else App.closeEditor(true);
+  if (keepOpen) { ed.isNew = false; ed.orig = JSON.stringify(dr); App.renderEditor(); } else { App.closeEditor(true); if (ed.isNew && ed.coll === 'projects') location.hash = '#/project?id=' + saved.id; }
   return saved;
 };
 /* Fermer : enregistre automatiquement les modifications d'un élément existant */

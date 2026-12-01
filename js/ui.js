@@ -64,7 +64,7 @@ App.cdot = companyId => { if (App.scope() !== 'all') return ''; const c = App.co
 App.companyName = id => (App.company(id) || {}).name || '';
 
 /* Ligne de tâche / rendez-vous (utilisée partout pour rester cohérent) */
-App.taskRow = (t, { showSched = true } = {}) => {
+App.taskRow = (t, { showSched = true, hideProject = false } = {}) => {
   const done = App.isDone(t), st = App.status('task', t), cat = App.cat(App.isEvent(t) ? 'event' : 'task', t), pr = App.priority(t.priority);
   const proj = t.projectId && App.get('projects', t.projectId), today = D.today();
   const meta = [];
@@ -72,7 +72,7 @@ App.taskRow = (t, { showSched = true } = {}) => {
   if (showSched && (t.sched !== 'none' || App.isEvent(t))) meta.push(`<span class="${App.taskEnd(t) && App.taskEnd(t) < today && !done ? 'down' : ''}">${esc(App.schedLabel(t))}</span>`);
   if (t.due) meta.push(`<span class="${t.due < today && !done ? 'down' : ''}">échéance ${esc(D.rel(t.due))}</span>`);
   if (t.duration) meta.push(esc(t.duration));
-  if (proj && !proj.deletedAt) meta.push(`${ic('folder', 'ico')} ${esc(proj.name)}`);
+  if (proj && !proj.deletedAt && !hideProject) meta.push(`${ic('folder', 'ico')} ${esc(proj.name)}`);
   if (App.subProgress(t)) meta.push(`☐ ${App.subProgress(t)}`);
   const focus = t.focus === today;
   return `<div class="row ${done ? 'done' : ''}" draggable="true" data-drag="tasks|${t.id}">
@@ -145,7 +145,7 @@ App.renderSidebar = () => {
       </button>
     </div>
     <nav class="nav">
-      ${App.NAV.map(([k, l, i]) => `<a href="#/${k}" class="${App.state.view === k ? 'active' : ''}">${ic(i)}<span>${l}</span>${k === 'today' && nToday ? `<span class="count">${nToday}</span>` : ''}${k === 'ideas' && nIdeas ? `<span class="count">${nIdeas}</span>` : ''}</a>`).join('')}
+      ${App.NAV.map(([k, l, i]) => `<a href="#/${k}" class="${(App.state.view === 'project' ? 'projects' : App.state.view) === k ? 'active' : ''}">${ic(i)}<span>${l}</span>${k === 'today' && nToday ? `<span class="count">${nToday}</span>` : ''}${k === 'ideas' && nIdeas ? `<span class="count">${nIdeas}</span>` : ''}</a>`).join('')}
     </nav>
     <div class="sidebar-foot">
       ${(() => { const st = App.collector.status(); return `<a href="#/connections" id="sync-badge" class="sync-badge ${st.cls}" title="Synchronisation entre tes appareils"><i></i><span>${esc(st.label)}</span></a>`; })()}
@@ -166,7 +166,7 @@ App.render = () => {
   const y = window.scrollY, same = App._lastView === App.state.view;
   const focusKey = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.focuskey;
   main.innerHTML = v.render();
-  $('#mobile-title').textContent = (App.NAV.find(n => n[0] === App.state.view) || ['', 'Paramètres'])[1];
+  $('#mobile-title').textContent = (App.NAV.find(n => n[0] === (App.state.view === 'project' ? 'projects' : App.state.view)) || ['', 'Paramètres'])[1];
   document.title = 'MYBOARD Studio';
   App.hydrateFiles(main);
   if (v.after) v.after(main);
