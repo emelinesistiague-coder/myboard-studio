@@ -143,12 +143,12 @@ App.views.veilleItem = {
   },
 };
 
-/* Demande de script en attente : Claude la prend au prochain passage (toutes les heures, de 8 h à 22 h) */
+/* Demande de script en attente : Claude la prend chaque lundi à 17 h, ou quand elle le lui demande */
 function vAskBox(v, pub) {
   const when = new Date(v.scriptAsk);
   const t = when.toLocaleString('fr-FR', { weekday: 'long', hour: '2-digit', minute: '2-digit' });
   return `<div class="v-ask"><div class="v-ask-dot"></div><div class="grow"><b>Claude écrit ton script</b>
-    <div class="small muted">Demandé ${esc(t)}. Il arrive dans Scripts vidéo au prochain passage de Claude (toutes les heures de 8 h à 22 h, quand l’appli Claude est ouverte sur ton ordinateur). Il reprend la mécanique de ${pub ? 'cette pub' : 'ce reel'} et l’adapte à BAYRATI.</div>
+    <div class="small muted">Demandé ${esc(t)}. Claude passe chaque lundi à 17 h (appli Claude ouverte sur ton ordinateur) et le dépose dans Scripts vidéo. Pressée ? Demande-lui « fais mes scripts demandés ». Il reprend la mécanique de ${pub ? 'cette pub' : 'ce reel'} et l’adapte à BAYRATI.</div>
     <div class="v-ask-act"><button class="btn ghost sm" data-act="vAskCancel" data-id="${v.id}">Annuler la demande</button><button class="btn ghost sm" data-act="vToScript" data-id="${v.id}">L’écrire moi-même</button></div></div></div>`;
 }
 
