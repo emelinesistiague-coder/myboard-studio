@@ -29,6 +29,7 @@ App.companyTemplate = () => ({
     task: L([['À faire', 'gris'], ['En cours', 'bleu'], ['En attente', 'jaune'], ['Terminé', 'vert', { done: true }], ['Annulé', 'rouge', { done: true, cancelled: true }]]),
     post: L([['Pas commencé', 'gris'], ['À préparer', 'sable'], ['En tournage', 'orange'], ['À monter', 'jaune'], ['En montage', 'violet'], ['À valider', 'rose'], ['Terminée', 'turquoise'], ['Programmée', 'bleu', { done: true }], ['Publiée', 'vert', { done: true, published: true }]]),
     script: L([['Idée', 'gris'], ['Brouillon', 'jaune'], ['Écrit', 'bleu'], ['Validé', 'turquoise'], ['Tourné', 'vert', { done: true }]]),
+    story: L([['Idée', 'gris'], ['À filmer', 'sable'], ['Prête', 'turquoise'], ['Publiée', 'vert', { done: true, published: true }]]),
     project: L([['Idée', 'gris'], ['En cours', 'bleu'], ['En attente', 'jaune'], ['Terminé', 'vert', { done: true }]]),
     funnel: L([['Brouillon', 'gris'], ['Actif', 'vert'], ['En pause', 'jaune'], ['Archivé', 'sable', { done: true }]]),
   },
@@ -37,6 +38,8 @@ App.companyTemplate = () => ({
     event: L([['Rendez-vous', 'bleu'], ['Réunion', 'violet'], ['Session de tournage', 'orange'], ['Session de montage', 'rose'], ['Échéance', 'rouge'], ['Rappel', 'sable'], ['Menu', 'pistache']]),
     post: L([['Éducatif', 'bleu'], ['Inspiration', 'rose'], ['Coulisses', 'sable'], ['Promotion', 'orange'], ['Témoignage', 'turquoise']]),
     script: L([['Éducatif', 'bleu'], ['Inspiration', 'rose'], ['Coulisses', 'sable'], ['Promotion', 'orange'], ['Témoignage', 'turquoise']]),
+    story: L([['Coulisses', 'sable'], ['Quotidien', 'rose'], ['Question / sondage', 'violet'], ['Promotion', 'orange'], ['Avis clientes', 'turquoise']]),
+    highlight: L([['Commencer ici', 'sable'], ['Avis', 'vert']]),
     revenue: L([['Ventes', 'vert'], ['Prestations', 'bleu'], ['Partenariats', 'violet'], ['Affiliation', 'turquoise'], ['Autre', 'gris']]),
     expense: L([['Matériel', 'sable'], ['Abonnements', 'violet'], ['Achats', 'orange'], ['Prestations externes', 'bleu'], ['Publicité', 'rose'], ['Autres charges', 'gris']]),
     tax: L([['Cotisations sociales', 'bleu'], ['Impôts et taxes', 'rouge'], ['TVA', 'jaune'], ['Autres prélèvements', 'gris']]),
@@ -49,8 +52,8 @@ App.companyTemplate = () => ({
   donation: { mode: 'none', value: 0 },
 });
 
-App.STATUS_KINDS = { task: 'Tâches & rendez-vous', post: 'Publications', script: 'Scripts', project: 'Projets', funnel: 'Tunnels' };
-App.CAT_KINDS = { task: 'Tâches', event: 'Rendez-vous', post: 'Publications', script: 'Scripts', revenue: 'Revenus', expense: 'Dépenses', tax: 'Taxes & prélèvements', note: 'Pense-bête', source: 'Sources de trafic', campaign: 'Types de campagnes' };
+App.STATUS_KINDS = { task: 'Tâches & rendez-vous', post: 'Publications', script: 'Scripts', story: 'Stories', project: 'Projets', funnel: 'Tunnels' };
+App.CAT_KINDS = { task: 'Tâches', event: 'Rendez-vous', post: 'Publications', script: 'Scripts', story: 'Stories (rendez-vous)', highlight: 'Stories à la une', revenue: 'Revenus', expense: 'Dépenses', tax: 'Taxes & prélèvements', note: 'Pense-bête', source: 'Sources de trafic', campaign: 'Types de campagnes' };
 
 /* Complète les entreprises existantes quand le modèle s'enrichit (nouveaux modules) */
 App.migrateCompanies = () => {

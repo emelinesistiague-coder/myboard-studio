@@ -41,12 +41,12 @@ const D = {
 };
 
 /* ---------- Base de données locale ---------- */
-const COLLS = ['companies', 'tasks', 'posts', 'scripts', 'notes', 'projects', 'goals', 'transactions', 'funnels', 'funnelStats', 'campaigns'];
+const COLLS = ['companies', 'tasks', 'posts', 'scripts', 'notes', 'projects', 'goals', 'transactions', 'funnels', 'funnelStats', 'campaigns', 'stories'];
 const DB = {
   db: null,
   open() {
     return new Promise((res, rej) => {
-      const r = indexedDB.open('myboard-studio', 2);
+      const r = indexedDB.open('myboard-studio', 3);
       r.onupgradeneeded = () => {
         const db = r.result;
         [...COLLS, 'files', 'meta'].forEach(n => { if (!db.objectStoreNames.contains(n)) db.createObjectStore(n, { keyPath: 'id' }); });

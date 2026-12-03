@@ -6,7 +6,7 @@
    node outils/myboard.js relier [fichier]        enregistre la liaison (fichier « myboard-claude.json » téléchargé
                                                   depuis Paramètres → Connexions → Relier Claude ; cherché aussi dans Téléchargements)
    node outils/myboard.js etat                    vérifie la liaison, liste les entreprises et ce qu'elles contiennent
-   node outils/myboard.js lire [--entreprise X] [--type scripts,posts] [--depuis AAAA-MM-JJ]
+   node outils/myboard.js lire [--entreprise X] [--type scripts,posts,stories] [--depuis AAAA-MM-JJ]
                                                   écrit le contenu dans .claude/myboard-lecture.json et affiche un résumé
    node outils/myboard.js envoyer paquet.json [--remplacer] [--essai]
                                                   ajoute les éléments du paquet (même format que « Importer des éléments »).
@@ -18,8 +18,8 @@ const fs = require('fs'), path = require('path'), os = require('os');
 
 const ROOT = path.resolve(__dirname, '..');
 const LINK = path.join(ROOT, '.claude', 'myboard-connexion.json');
-const COLLS = ['companies', 'tasks', 'posts', 'scripts', 'notes', 'projects', 'goals', 'transactions', 'funnels', 'funnelStats', 'campaigns'];
-const KIND = { scripts: 'script', posts: 'post', notes: 'note', projects: 'project', tasks: 'task' };
+const COLLS = ['companies', 'tasks', 'posts', 'scripts', 'notes', 'projects', 'goals', 'transactions', 'funnels', 'funnelStats', 'campaigns', 'stories'];
+const KIND = { stories: 'story', scripts: 'script', posts: 'post', notes: 'note', projects: 'project', tasks: 'task' };
 const PASTEL = { gris: '#b3aba0', sable: '#e2c497', jaune: '#f2d36b', orange: '#f6b08a', rouge: '#ef9a9a', rose: '#f1a7c4', violet: '#bba4ef', bleu: '#94c4ef', turquoise: '#8ed5c6', vert: '#a3d69c', pistache: '#cfe39a' };
 
 const norm = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -81,7 +81,7 @@ async function etat() {
   console.log('✓ Collecteur joignable, liaison valide.');
   data.companies.filter(c => !c.archived).forEach(c => {
     const n = coll => data[coll].filter(o => o.companyId === c.id).length;
-    console.log(`- ${c.name} : ${n('scripts')} scripts, ${n('posts')} publications, ${n('tasks')} tâches, ${n('notes')} notes, ${n('projects')} projets`);
+    console.log(`- ${c.name} : ${n('scripts')} scripts, ${n('posts')} publications, ${n('stories')} stories, ${n('tasks')} tâches, ${n('notes')} notes, ${n('projects')} projets`);
   });
   console.log(`  ${files.size} fichiers joints sur le Drive.`);
 }
@@ -89,7 +89,7 @@ async function etat() {
 async function lire() {
   const { data } = await snapshot();
   const c = companyOf(data, opt('entreprise'));
-  const types = String(opt('type') || 'scripts,posts,tasks,notes,projects').split(',').map(s => s.trim()).filter(t => KIND[t]);
+  const types = String(opt('type') || 'scripts,posts,stories,tasks,notes,projects').split(',').map(s => s.trim()).filter(t => KIND[t]);
   const depuis = opt('depuis');
   const label = (list, id) => ((list || []).find(x => x.id === id) || {}).label || '';
   const out = { lecture: new Date().toISOString(), entreprises: data.companies.map(x => ({ id: x.id, name: x.name, archived: !!x.archived, statuses: x.statuses, categories: x.categories, networks: x.networks })) };
@@ -98,7 +98,7 @@ async function lire() {
       .map(o => {
         const co = data.companies.find(x => x.id === o.companyId) || {};
         const k = t === 'tasks' ? (o.kind === 'event' ? 'event' : 'task') : KIND[t];
-        const x = Object.assign({}, o, { _entreprise: co.name, _statut: label((co.statuses || {})[t === 'tasks' ? 'task' : KIND[t]], o.status), _categorie: label((co.categories || {})[k], o.category), _reseau: label(co.networks, o.network) });
+        const x = Object.assign({}, o, { _entreprise: co.name, _statut: label((co.statuses || {})[t === 'tasks' ? 'task' : KIND[t]], o.status), _categorie: label((co.categories || {})[k], o.category), _reseau: label(co.networks, o.network), _alaune: label((co.categories || {}).highlight, o.highlight) });
         delete x._s; return x;
       });
   });
@@ -123,6 +123,11 @@ async function envoyer() {
   const now = Date.now(), items = {}, report = [];
   /* Catégories demandées par le paquet */
   let catAdded = [];
+  /* Entreprise pas encore mise à jour par l'appli : statuts des stories par défaut (mêmes identifiants que l'appli) */
+  if ((j.items || {}).stories && !(c.statuses || {}).story) {
+    c.statuses.story = [['Idée', 'gris'], ['À filmer', 'sable'], ['Prête', 'turquoise'], ['Publiée', 'vert', { done: true, published: true }]].map(([label, col, x]) => Object.assign({ id: slug(label), label, color: PASTEL[col] }, x || {}));
+    catAdded.push('statuts des stories');
+  }
   Object.entries(j.categories || {}).forEach(([kind, list]) => {
     const arr = c.categories[kind] = c.categories[kind] || [];
     list.forEach(x => { if (!arr.some(y => norm(y.label) === norm(x.label))) { arr.push({ id: slug(x.label), label: x.label, color: PASTEL[x.color] || x.color || PASTEL.gris }); catAdded.push(`${kind} « ${x.label} »`); } });
@@ -147,6 +152,7 @@ async function envoyer() {
         o.category = byLabel(c.categories[kind], src.category) || (cur && !('category' in src) ? cur.category : '');
       }
       if ('network' in src) o.network = byLabel(c.networks, src.network);
+      if (coll === 'stories' && 'highlight' in src) { o.highlight = byLabel(c.categories.highlight, src.highlight); if (src.highlight && !o.highlight) report.push(`  ! à la une « ${src.highlight} » inconnu pour ${o.title}`); }
       if (src.status && !o.status) report.push(`  ! statut « ${src.status} » inconnu pour ${o.title || o.name}`);
       if (src.category && !o.category) report.push(`  ! catégorie « ${src.category} » inconnue pour ${o.title || o.name}`);
       o.createdAt = (cur && cur.createdAt) || now; o.updatedAt = now; delete o.deletedAt; delete o._s;

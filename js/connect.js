@@ -201,6 +201,8 @@ CX.sync = async () => {
   if (!App.collectorOn() || !navigator.onLine) return;
   if (CX.syncing) { CX.again = true; return; } // une modification pendant l'envoi : on renverra juste après
   CX.syncing = true; CX.pending = false; CX.badge(); const c = cfg(), started = Date.now();
+  /* Nouvelle collection dans l'appli (ex. stories) : on relit tout une fois, une version précédente a pu ignorer ses éléments */
+  if (c.syncColls !== COLLS.join()) { c.lastSync = 0; c.syncColls = COLLS.join(); }
   try {
     const items = {};
     COLLS.forEach(coll => { const l = [...App.data[coll].values()].filter(o => (o.updatedAt || 0) > (c.lastPush || 0) && !derived(coll, o)); if (l.length) items[coll] = l; });

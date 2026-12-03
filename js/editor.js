@@ -74,6 +74,21 @@ App.SCHEMAS = {
       { k: '_links', t: 'info', full: 1, html: d => App.scriptLinks(d) },
     ],
   },
+  stories: {
+    label: () => 'Story', titleKey: 'title', titlePh: () => 'Ex. Lundi · Dans ma cuisine', wide: 1,
+    fields: [
+      { k: 'companyId', label: 'Entreprise', t: 'select', opts: companyOpts, rerender: 1 },
+      { k: 'status', label: 'Statut', t: 'select', opts: d => opt(App.statusList('story', d.companyId)) },
+      { k: 'date', label: 'Date de publication', t: 'date' },
+      { k: 'time', label: 'Heure', t: 'time' },
+      { k: 'category', label: 'Rendez-vous', t: 'select', opts: d => opt(App.catList('story', d.companyId), 'Aucun (story spontanée)') },
+      { k: 'highlight', label: 'À mettre à la une', t: 'select', opts: d => opt(App.catList('highlight', d.companyId), 'Non') },
+      { k: 'intention', label: 'Ce que je veux faire ressentir', t: 'text', full: 1, ph: 'Ex. on commence la semaine ensemble, sans pression' },
+      { k: 'frames', label: 'Les écrans, dans l’ordre', t: 'frames', full: 1 },
+      { k: 'notes', label: 'Notes', t: 'textarea', full: 1, more: 1 },
+      { k: 'files', label: 'Photos et vidéos', t: 'files', full: 1, more: 1 },
+    ],
+  },
   notes: {
     label: () => 'Note', titleKey: 'title',
     fields: [
@@ -200,7 +215,7 @@ App.edit = (coll, item, { isNew } = {}) => {
   if (coll === 'tasks') { draft.kind = draft.kind || 'task'; draft.sched = draft.sched || (draft.kind === 'event' ? 'day' : 'none'); }
   if (coll === 'funnels' && !draft.steps) draft.steps = App.defaultSteps();
   if (sch.fields.some(f => f.k === 'status') && !draft.status) {
-    const kind = { tasks: 'task', posts: 'post', scripts: 'script', projects: 'project', funnels: 'funnel' }[coll];
+    const kind = { tasks: 'task', posts: 'post', scripts: 'script', stories: 'story', projects: 'project', funnels: 'funnel' }[coll];
     const list = App.statusList(kind, draft.companyId);
     draft.status = (list.find(s => s.id === draft.status) || (coll === 'projects' ? list.find(s => s.id === 'en-cours') : null) || list[0] || {}).id;
   }
@@ -297,6 +312,16 @@ function fieldHTML(f, d) {
       <label class="btn sm" style="align-self:flex-start">${ic('clip')} Joindre un fichier<input type="file" multiple hidden data-addfiles="${f.k}"></label></div>`);
     case 'subtasks': return wrap(`<div class="subtasks">${(v || []).map((s, i) => `<div class="st"><button type="button" class="check ${s.done ? 'on' : ''}" data-ed="stcheck" data-i="${i}"></button><input class="input" data-st="${i}" value="${esc(s.title)}"><button class="iconbtn" data-ed="strm" data-i="${i}">${ic('x')}</button></div>`).join('')}
       <input class="inline-add" placeholder="+ Ajouter une sous-tâche (Entrée)" data-stadd="1"></div>`);
+    case 'frames': return wrap(`<div class="frames-edit">${(v || []).map((s, i) => `<div class="frame-row">
+        <div class="frame-top"><span class="step-num">${i + 1}</span>
+          <select class="input" data-frame="${i}" data-fk="format">${App.STORY_FORMATS.map(x => `<option value="${x.id}" ${x.id === s.format ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select>
+          <span class="step-acts"><button type="button" class="iconbtn" data-ed="frameMove" data-i="${i}" data-dir="-1" ${i === 0 ? 'disabled' : ''} title="Monter">↑</button>
+          <button type="button" class="iconbtn" data-ed="frameMove" data-i="${i}" data-dir="1" ${i === v.length - 1 ? 'disabled' : ''} title="Descendre">↓</button>
+          <button type="button" class="iconbtn" data-ed="frameRm" data-i="${i}" title="Retirer">${ic('x')}</button></span></div>
+        <input class="input" data-frame="${i}" data-fk="shoot" value="${esc(s.shoot || '')}" placeholder="Ce que je filme ou photographie">
+        <textarea class="input" rows="2" data-frame="${i}" data-fk="text" placeholder="Texte à écrire dans Instagram (vide = sans texte)">${esc(s.text || '')}</textarea>
+        <input class="input" data-frame="${i}" data-fk="sticker" value="${esc(s.sticker || '')}" placeholder="Sticker : sondage, question, curseur… (facultatif)"></div>`).join('')}
+      <button type="button" class="btn sm" data-ed="frameAdd" style="align-self:flex-start">${ic('plus')} Ajouter un écran</button></div>`);
     case 'info': return `<div class="full">${f.html(d)}</div>`;
     case 'check': return `<div class="field full"><label class="checkline" style="color:var(--ink-2);font-size:13px"><input type="checkbox" data-k="${f.k}" ${v ? 'checked' : ''}> ${esc(L)}</label></div>`;
     case 'steps': return wrap(`<div class="steps-edit">${(v || []).map((s, i) => `<div class="step-row" style="--c:${App.stepType(s.type).color}">
@@ -364,6 +389,7 @@ function bindEditor(d) {
     if (k === 'type' && (!s.name || s.name === App.stepType(old).label)) { s.name = App.stepType(s.type).label; App.renderEditor(); }
     if (k === 'type') App.renderEditor();
   }));
+  d.querySelectorAll('[data-frame]').forEach(el => el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => { dr.frames[+el.dataset.frame][el.dataset.fk] = el.value; }));
   d.querySelectorAll('[data-vis]').forEach(el => el.addEventListener('input', () => { dr.visitors = dr.visitors || {}; dr.visitors[el.dataset.vis] = el.value === '' ? null : +el.value; }));
   d.querySelectorAll('[data-promo]').forEach(el => el.addEventListener('input', () => { const p = dr.promos[+el.dataset.promo]; p[el.dataset.pk] = el.dataset.pk === 'code' ? el.value : (el.value === '' ? null : +el.value); }));
   d.querySelectorAll('[data-st]').forEach(inp => inp.addEventListener('input', () => { dr.subtasks[+inp.dataset.st].title = inp.value; }));
@@ -398,7 +424,7 @@ async function siteColors(dr) {
 function onRerender(k) {
   const dr = App.ed.draft;
   if (k === 'funnelId' && App.ed.coll === 'funnelStats') { const fu = App.get('funnels', dr.funnelId); if (fu) dr.companyId = fu.companyId; dr.visitors = {}; }
-  if (k === 'companyId' || k === 'kind' || k === 'type') { dr.category = ''; const kind = { tasks: 'task', posts: 'post', scripts: 'script', projects: 'project', funnels: 'funnel' }[App.ed.coll]; if (kind && k === 'companyId') { const l = App.statusList(kind, dr.companyId); if (!l.find(s => s.id === dr.status)) dr.status = (l[0] || {}).id; } }
+  if (k === 'companyId' || k === 'kind' || k === 'type') { dr.category = ''; if (k === 'companyId' && App.ed.coll === 'stories') dr.highlight = ''; const kind = { tasks: 'task', posts: 'post', scripts: 'script', stories: 'story', projects: 'project', funnels: 'funnel' }[App.ed.coll]; if (kind && k === 'companyId') { const l = App.statusList(kind, dr.companyId); if (!l.find(s => s.id === dr.status)) dr.status = (l[0] || {}).id; } }
   if (k === 'kind' && dr.kind === 'event') { dr.sched = 'day'; dr.date = dr.date || D.today(); }
   if (k === 'sched') { const td = D.today(); if (dr.sched === 'day' && !dr.date) dr.date = td; if (dr.sched === 'week' && !dr.week) dr.week = D.weekStart(td); if (dr.sched === 'month' && !dr.month) dr.month = td.slice(0, 7); }
   if (k === 'repeat' && dr.repeat && dr.repeat !== 'none' && dr.date && (!dr.repeatUntil || dr.repeatUntil <= dr.date)) dr.repeatUntil = App.repeatDefaultEnd(dr);
@@ -431,6 +457,9 @@ function onEdClick(e) {
   if (a === 'stepAdd') { dr.steps = dr.steps || []; const last = dr.steps[dr.steps.length - 1]; const t = !last ? 'vente' : ({ capture: 'vente', vente: 'paiement', paiement: 'upsell', upsell: 'merci', downsell: 'merci', merci: 'telechargement' }[last.type] || 'autre'); dr.steps.push({ id: uid(), type: t, name: App.stepType(t).label, url: '' }); App.renderEditor(); }
   if (a === 'stepRm') { dr.steps.splice(+b.dataset.i, 1); App.renderEditor(); }
   if (a === 'stepMove') { const i = +b.dataset.i, j = i + +b.dataset.dir; if (j >= 0 && j < dr.steps.length) { [dr.steps[i], dr.steps[j]] = [dr.steps[j], dr.steps[i]]; App.renderEditor(); } }
+  if (a === 'frameAdd') { dr.frames = dr.frames || []; dr.frames.push({ format: dr.frames.length ? 'photo' : 'video', shoot: '', text: '', sticker: '' }); App.renderEditor(); const l = $$('.drawer [data-fk="shoot"]').pop(); l && l.focus(); }
+  if (a === 'frameRm') { dr.frames.splice(+b.dataset.i, 1); App.renderEditor(); }
+  if (a === 'frameMove') { const i = +b.dataset.i, j = i + +b.dataset.dir; if (j >= 0 && j < dr.frames.length) { [dr.frames[i], dr.frames[j]] = [dr.frames[j], dr.frames[i]]; App.renderEditor(); } }
   if (a === 'promoAdd') { dr.promos = dr.promos || []; dr.promos.push({ code: '', uses: null, revenue: null }); App.renderEditor(); }
   if (a === 'promoRm') { dr.promos.splice(+b.dataset.i, 1); App.renderEditor(); }
   if (App.edActions[a]) App.edActions[a](dr, b);
