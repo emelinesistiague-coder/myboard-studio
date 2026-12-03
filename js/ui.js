@@ -46,7 +46,6 @@ App.NAV = [
   ['today', 'Aujourd’hui', 'sun'],
   ['agenda', 'Tâches & agenda', 'cal'],
   ['content', 'Réseaux sociaux', 'film'],
-  ['stories', 'Stories', 'story'],
   ['scripts', 'Scripts vidéo', 'script'],
   ['ideas', 'Pense-bête', 'bulb'],
   ['funnels', 'Tunnels de vente', 'funnel'],
@@ -279,8 +278,9 @@ App.dropHandlers = {
   month: (it, v) => { App.schedule(it, 'month', v); App.put('tasks', it); },
   none: it => { App.schedule(it, 'none'); App.put('tasks', it); },
   project: (it, v) => { it.status = v; App.put('projects', it); },
-  poststatus: (it, v) => { it.status = v; App.put('posts', it); },
-  igswap: (it, v) => App.swapPostDates(it, App.get('posts', v)),
+  poststatus: (it, v, coll) => { if (coll !== 'posts') return; it.status = v; App.put('posts', it); },
+  storystatus: (it, v, coll) => { if (coll !== 'stories') return; it.status = v; App.put('stories', it); },
+  igswap: (it, v, coll) => coll === 'posts' && App.swapPostDates(it, App.get('posts', v)),
 };
 
 App.route = () => {
@@ -308,7 +308,7 @@ App.act.toggleTask = el => { const t = App.get('tasks', el.dataset.id); if (t) A
 App.act.focusTask = el => { const t = App.get('tasks', el.dataset.id); if (!t) return; const td = D.today(); t.focus = t.focus === td ? null : td; App.put('tasks', t); };
 /* Projets, scripts et publications s'ouvrent sur leur propre page ; « Modifier » ouvre la fiche */
 App.PAGES = { projects: 'project', scripts: 'script', posts: 'post', stories: 'story' };
-App.PAGE_OF = { project: 'projects', script: 'scripts', post: 'content', story: 'stories' };
+App.PAGE_OF = { project: 'projects', script: 'scripts', post: 'content', story: 'content' };
 App.navOf = v => App.PAGE_OF[v] || v;
 App.pageId = () => new URLSearchParams(location.hash.split('?')[1] || '').get('id');
 App.openPage = (coll, id) => { location.hash = '#/' + App.PAGES[coll] + '?id=' + id; };
