@@ -36,6 +36,7 @@ const ICONS = {
   undo: '<path d="M3 7v5h5"/><path d="M3.6 12a8.5 8.5 0 1 0 2.5-6L3 9"/>',
   meal: '<path d="M7 3v7M4.5 3v4.5a2.5 2.5 0 0 0 5 0V3M7 10v11M17 21V3c-2.2 1.2-3.5 4-3.5 7.5V14H17"/>',
   story: '<circle cx="12" cy="12" r="9" stroke-dasharray="4 2.2"/><circle cx="12" cy="12" r="4.5"/>',
+  eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v9h14v-9M12 8v13M12 8S10 3 7.5 4.5 9 8 12 8zm0 0s2-5 4.5-3.5S15 8 12 8z"/>',
 };
 const ic = (n, cls = 'ico') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
@@ -47,6 +48,7 @@ App.NAV = [
   ['agenda', 'Tâches & agenda', 'cal'],
   ['content', 'Réseaux sociaux', 'film'],
   ['scripts', 'Scripts vidéo', 'script'],
+  ['veille', 'Veille', 'eye'],
   ['ideas', 'Pense-bête', 'bulb'],
   ['funnels', 'Tunnels de vente', 'funnel'],
   ['projects', 'Projets & objectifs', 'target'],
@@ -307,8 +309,8 @@ App.setCompany = id => { App.state.company = id; if (id !== 'all') { App.prefs.l
 App.act.toggleTask = el => { const t = App.get('tasks', el.dataset.id); if (t) App.toggleTask(t); };
 App.act.focusTask = el => { const t = App.get('tasks', el.dataset.id); if (!t) return; const td = D.today(); t.focus = t.focus === td ? null : td; App.put('tasks', t); };
 /* Projets, scripts et publications s'ouvrent sur leur propre page ; « Modifier » ouvre la fiche */
-App.PAGES = { projects: 'project', scripts: 'script', posts: 'post', stories: 'story' };
-App.PAGE_OF = { project: 'projects', script: 'scripts', post: 'content', story: 'content' };
+App.PAGES = { projects: 'project', scripts: 'script', posts: 'post', stories: 'story', veille: 'veilleItem' };
+App.PAGE_OF = { project: 'projects', script: 'scripts', post: 'content', story: 'content', veilleItem: 'veille' };
 App.navOf = v => App.PAGE_OF[v] || v;
 App.pageId = () => new URLSearchParams(location.hash.split('?')[1] || '').get('id');
 App.openPage = (coll, id) => { location.hash = '#/' + App.PAGES[coll] + '?id=' + id; };
@@ -356,6 +358,7 @@ App.quickCreate = (k, extra = {}) => {
     script: ['scripts', {}], post: ['posts', { date: td }], story: ['stories', { date: td, frames: [] }],
     expense: ['transactions', { type: 'expense', date: td, recur: 'none' }], revenue: ['transactions', { type: 'revenue', date: td, recur: 'none' }],
     tax: ['transactions', { type: 'tax', date: td, recur: 'none' }], donation: ['transactions', { type: 'donation', date: td, recur: 'none' }],
+    veilleReel: ['veille', { type: 'reel', seen: td }], veillePub: ['veille', { type: 'pub', seen: td }],
     funnel: ['funnels', {}], campaign: ['campaigns', { start: td, toFinance: true }],
   }[k];
   App.edit(map[0], Object.assign({ companyId: cid }, map[1], extra), { isNew: true });
@@ -366,7 +369,7 @@ App.act.search = () => {
   const m = App.modal(`<input class="search-input" placeholder="Rechercher une tâche, un script, une note, un projet…" autofocus><div class="search-res"></div><div class="small muted" style="margin-top:8px">↑ ↓ pour naviguer · Entrée pour ouvrir · Échap pour fermer</div>`);
   const inp = m.querySelector('input'), out = m.querySelector('.search-res'); let res = [], sel = 0;
   const SRC = [['tasks', 'Tâche', o => [o.title, o.description]], ['posts', 'Publication', o => [o.title, o.caption, o.description, o.hashtags, o.notes]], ['scripts', 'Script', o => [o.title, o.concept, o.script, o.hook, o.notes]],
-    ['stories', 'Story', o => [o.title, o.notes, ...(o.frames || []).map(f => [f.shoot, f.text, f.sticker].join(' '))]], ['notes', 'Note', o => [o.title, o.body, o.link]], ['projects', 'Projet', o => [o.name, o.description, o.notes]], ['transactions', 'Finances', o => [o.label, o.notes, String(o.amount)]], ['goals', 'Objectif', o => [o.title]],
+    ['stories', 'Story', o => [o.title, o.notes, ...(o.frames || []).map(f => [f.shoot, f.text, f.sticker].join(' '))]], ['notes', 'Note', o => [o.title, o.body, o.link]], ['veille', 'Veille', o => [o.title, o.account, o.hook, o.why, o.adapt, o.notes]], ['projects', 'Projet', o => [o.name, o.description, o.notes]], ['transactions', 'Finances', o => [o.label, o.notes, String(o.amount)]], ['goals', 'Objectif', o => [o.title]],
     ['funnels', 'Tunnel', o => [o.name, o.offer, o.description, ...(o.steps || []).map(s => s.name + ' ' + s.url)]], ['campaigns', 'Campagne', o => [o.name, o.promoCode, o.partner, o.notes]]];
   const draw = () => {
     const q = norm(inp.value.trim());

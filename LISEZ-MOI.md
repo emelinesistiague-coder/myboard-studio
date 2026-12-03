@@ -38,6 +38,12 @@ Une fois le collecteur installé, Claude (Claude Code, ouvert sur le dossier MYB
 
 Outil utilisé : `outils/myboard.js`. Il passe par ton collecteur Google, comme la synchro entre ordinateur et téléphone.
 
+## Veille : ce qui marche chez les autres
+
+Onglet **Veille** : dépose les captures des reels qui ont explosé dans ta niche et des pubs de tes concurrents (avec depuis quand elles tournent), garde la liste des comptes à surveiller et des mots-clés de la Bibliothèque publicitaire Meta.
+
+Dis ensuite à Claude « analyse ma veille BAYRATI et écris-moi des scripts » : il regarde chaque capture, remplit l’accroche, la structure, la phrase de fin et le pourquoi, puis range les scripts dans Scripts vidéo. Le bouton « Créer un script » d’un reel fait la même chose à la main.
+
 ## Sauvegarder tes données (important)
 
 Les données sont stockées dans le navigateur de cet appareil. Pour les protéger :
@@ -66,7 +72,7 @@ js/core.js            base de données locale, dates, utilitaires
 js/model.js           modèle d'entreprise, statuts, calculs (tâches, finances, objectifs)
 js/ui.js              navigation, composants, recherche, ajout rapide
 js/editor.js          fiches d'édition de tous les éléments
-js/views/*.js         une page par fichier
+js/views/*.js         une page par fichier (veille.js : onglet Veille)
 js/connect.js         collecteur : récupération des données et synchronisation
 collecteur/           code Google Apps Script du collecteur et son guide
 serveur.js            mini-serveur local

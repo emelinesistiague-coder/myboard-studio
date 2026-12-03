@@ -52,6 +52,9 @@ App.companyTemplate = () => ({
   donation: { mode: 'none', value: 0 },
 });
 
+/* Veille (onglet Veille) : reels gagnants et pubs des concurrents */
+App.VEILLE_TYPES = [{ id: 'reel', label: 'Reel' }, { id: 'pub', label: 'Publicité' }];
+
 App.STATUS_KINDS = { task: 'Tâches & rendez-vous', post: 'Publications', script: 'Scripts', story: 'Stories', project: 'Projets', funnel: 'Tunnels' };
 App.CAT_KINDS = { task: 'Tâches', event: 'Rendez-vous', post: 'Publications', script: 'Scripts', story: 'Stories (rendez-vous)', highlight: 'Stories à la une', revenue: 'Revenus', expense: 'Dépenses', tax: 'Taxes & prélèvements', note: 'Pense-bête', source: 'Sources de trafic', campaign: 'Types de campagnes' };
 

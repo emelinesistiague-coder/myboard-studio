@@ -1,0 +1,177 @@
+/* Veille : reels qui explosent dans la niche, pubs des concurrents, comptes à surveiller,
+   et passage direct d'un reel gagnant à un script. L'analyse est écrite par Claude (outils/myboard.js)
+   ou à la main : MYBOARD reste gratuit, sans connexion à un service payant. */
+'use strict';
+App.state.vt = 'home';
+const isAnalysed = v => !!(v.why || v.hook);
+const vViews = v => +v.views || 0;
+/* Durée de diffusion d'une pub : depuis sa date de début (Bibliothèque publicitaire Meta) */
+App.adMonths = v => { if (!v.adStart) return null; const n = D.diff(v.adStart, v.adEnd || D.today()); return n < 0 ? null : n / 30.44; };
+const adAge = v => { const m = App.adMonths(v); if (m === null) return ''; return m < 1 ? `${Math.max(1, Math.round(m * 30.44))} j` : `${Math.round(m * 10) / 10 === Math.round(m) ? Math.round(m) : (Math.round(m * 10) / 10).toString().replace('.', ',')} mois`; };
+const handle = h => String(h || '').trim().replace(/^(https?:\/\/)?(www\.)?instagram\.com\//i, '').replace(/[/?#].*$/, '').replace(/^@/, '');
+const igUrl = h => 'https://www.instagram.com/' + encodeURIComponent(handle(h)) + '/';
+const adLibUrl = q => 'https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=FR&media_type=all&search_type=keyword_unordered&q=' + encodeURIComponent(q);
+
+/* Comptes et mots-clés suivis : rangés dans la fiche de l'entreprise (synchronisés avec elle) */
+const vCompany = () => App.company(App.defaultCompanyId());
+const watchOf = c => { c.watch = c.watch || {}; c.watch.accounts = c.watch.accounts || []; c.watch.keywords = c.watch.keywords || []; return c.watch; };
+
+const kNum = n => n >= 1e6 ? (Math.round(n / 1e5) / 10).toString().replace('.', ',') + ' M' : n >= 1e4 ? Math.round(n / 1e3) + ' k' : App.num(n);
+function vCard(v) {
+  const pub = v.type === 'pub', m = App.adMonths(v);
+  const stats = pub ? (m !== null ? `<span class="vc-stat ${m >= 3 ? 'hot' : ''}">${ic('clock')} ${esc(adAge(v))}${v.adEnd ? '' : ' en ligne'}</span>` : '')
+    : [['views', 'vues'], ['comments', 'comm.']].filter(([k]) => +v[k]).map(([k, l]) => `<span class="vc-stat">${kNum(+v[k])} ${l}</span>`).join('') + (v.duration ? `<span class="vc-stat">${esc(v.duration)}</span>` : '');
+  return `<div class="vcard" data-act="edit" data-coll="veille" data-id="${v.id}">
+    <div class="vc-img">${v.cover ? `<img data-file="${v.cover}" alt="">` : `<span>${ic(pub ? 'target' : 'film')}</span>`}
+      <span class="vc-badge ${isAnalysed(v) ? 'ok' : ''}">${isAnalysed(v) ? 'Analysé' : 'À analyser'}</span></div>
+    <div class="vc-body">
+      <div class="vc-acc">${App.scope() === 'all' ? App.cdot(v.companyId) + ' ' : ''}${v.account ? '@' + esc(handle(v.account)) : esc(v.title || 'Sans titre')}</div>
+      ${v.hook ? `<div class="vc-hook">« ${esc(v.hook)} »</div>` : v.title && v.account ? `<div class="vc-hook muted">${esc(v.title)}</div>` : ''}
+      <div class="vc-stats">${stats}</div>
+    </div></div>`;
+}
+const vEmpty = (title, txt, btn) => `<div class="empty-big"><h2>${title}</h2><p>${txt}</p>${btn || ''}</div>`;
+
+/* Colonne de droite : comptes à surveiller ou mots-clés de la bibliothèque publicitaire */
+function vSide(kind) {
+  const c = vCompany(); if (!c) return '';
+  const w = watchOf(c), acc = kind === 'accounts';
+  const list = acc ? w.accounts : w.keywords;
+  return `<div class="card" style="padding:16px;--c:${App.COLORS.violet}">
+    <h3 class="side-h"><i></i>${acc ? 'Comptes à surveiller' : 'Pubs à surveiller'}</h3>
+    <div class="small muted" style="margin:-2px 0 10px">${acc ? 'Ouvre leur profil, repère le reel qui a explosé, fais une capture et ajoute-le ici.' : 'Chaque mot-clé ouvre la Bibliothèque publicitaire de Meta. Une pub qui tourne depuis plus de 3 mois rapporte : capture-la.'}${App.scope() === 'all' ? ` <b>${esc(c.name)}</b>.` : ''}</div>
+    <div class="side-list">${list.map((x, i) => {
+      const label = acc ? '@' + handle(x.handle) : x;
+      const url = acc ? igUrl(x.handle) : adLibUrl(x);
+      return `<div class="side-row v-watch"><a class="grow" href="${esc(url)}" target="_blank" rel="noopener">${esc(label)}${acc && x.note ? `<span class="small muted"> · ${esc(x.note)}</span>` : ''}</a>
+        ${acc ? `<span class="n">${App.list('veille', v => v.companyId === c.id && handle(v.account).toLowerCase() === handle(x.handle).toLowerCase()).length || ''}</span>` : ''}
+        <button class="iconbtn" data-act="vWatchRm" data-k="${kind}" data-i="${i}" title="Retirer">${ic('x')}</button></div>`;
+    }).join('') || `<div class="small muted">${acc ? 'Aucun compte pour l’instant.' : 'Aucun mot-clé pour l’instant.'}</div>`}</div>
+    <input class="inline-add" style="margin-top:8px" placeholder="${acc ? '+ @compte (Entrée)' : '+ mot-clé, ex. recette sunnah (Entrée)'}" data-vadd="${kind}">
+  </div>`;
+}
+
+/* Mes reels qui marchent le mieux (statistiques Instagram reçues par le collecteur) */
+function myTop() {
+  const since = D.add(D.today(), -120);
+  return App.list('posts', p => p.igStats && p.date >= since).sort((a, b) => (+b.igStats.views || +b.igStats.reach || 0) - (+a.igStats.views || +a.igStats.reach || 0)).slice(0, 5);
+}
+
+App.views.veille = {
+  render() {
+    const tab = App.state.vt, all = App.list('veille');
+    const reels = all.filter(v => v.type !== 'pub').sort((a, b) => vViews(b) - vViews(a) || (b.seen || '').localeCompare(a.seen || ''));
+    const pubs = all.filter(v => v.type === 'pub').sort((a, b) => (App.adMonths(b) || 0) - (App.adMonths(a) || 0));
+    const todo = reels.filter(v => !isAnalysed(v)).length;
+    const tabs = [['home', 'Vue d’ensemble'], ['reels', `Reels gagnants${reels.length ? ' · ' + reels.length : ''}`], ['pubs', `Pubs${pubs.length ? ' · ' + pubs.length : ''}`]];
+    let body = '';
+    if (tab === 'reels') body = `<div class="studio"><div style="min-width:0">${reels.length ? `<div class="vgrid">${reels.map(vCard).join('')}</div>` : vEmpty('Aucun reel pour l’instant', 'Ajoute les reels qui ont explosé dans ta niche : une capture suffit, Claude s’occupe de l’analyse.', `<button class="btn primary" data-act="vNew" data-type="reel">${ic('plus')} Ajouter un reel</button>`)}</div><div class="side-col">${vSide('accounts')}</div></div>`;
+    else if (tab === 'pubs') body = `<div class="studio"><div style="min-width:0">${pubs.length ? `<div class="vgrid">${pubs.map(vCard).join('')}</div>` : vEmpty('Aucune pub pour l’instant', 'Ouvre un mot-clé à droite, repère les pubs qui tournent depuis longtemps et ajoute leur capture.', `<button class="btn primary" data-act="vNew" data-type="pub">${ic('plus')} Ajouter une pub</button>`)}</div><div class="side-col">${vSide('keywords')}</div></div>`;
+    else body = vHome(reels, pubs, todo);
+    return `
+      <div class="page-head"><div><h1>Veille</h1><div class="sub">Ce qui explose dans ta niche, pourquoi, et comment l’adapter.</div></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="vNew" data-type="pub">${ic('plus')} Pub</button><button class="btn primary" data-act="vNew" data-type="reel">${ic('plus')} Reel gagnant</button></div></div>
+      <div class="toolbar" style="margin-bottom:18px"><div class="seg">${tabs.map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-act="vTab" data-v="${k}">${l}</button>`).join('')}</div></div>
+      ${body}`;
+  },
+};
+
+function vHome(reels, pubs, todo) {
+  const mine = myTop(), done = reels.filter(isAnalysed), hooks = done.filter(v => v.hook).slice(0, 6);
+  const durs = done.map(v => parseInt(String(v.duration || '').replace(/[^0-9]/g, ''), 10)).filter(n => n > 0 && n < 600);
+  const avgDur = durs.length ? Math.round(durs.reduce((a, b) => a + b, 0) / durs.length) : null;
+  const longAds = pubs.filter(v => (App.adMonths(v) || 0) >= 3).length;
+  const scripts = App.list('scripts', s => s.veilleId).length;
+  const kpi = (label, value, sub) => `<div class="card kpi"><div class="label">${label}</div><div class="value">${value}</div>${sub ? `<div class="delta muted">${sub}</div>` : ''}</div>`;
+  return `
+    <div class="grid g4 kpis" style="margin-bottom:18px">
+      ${kpi('Reels repérés', reels.length, todo ? `${todo} à analyser` : reels.length ? 'tous analysés' : '')}
+      ${kpi('Durée moyenne des gagnants', avgDur ? avgDur + ' s' : '—', avgDur ? `sur ${plural(durs.length, 'reel')}` : '')}
+      ${kpi('Pubs qui tournent 3 mois et +', longAds, pubs.length ? `sur ${plural(pubs.length, 'pub')}` : '')}
+      ${kpi('Scripts inspirés', scripts, '')}
+    </div>
+    <div class="grid g2" style="align-items:start">
+      <div class="card"><div class="card-head"><h3>Ce qui marche dans ta niche</h3><a href="javascript:void 0" class="link-more" data-act="vTab" data-v="reels">Tous les reels</a></div>
+        ${hooks.length ? `<div class="rows">${hooks.map(v => `<div class="row" data-act="edit" data-coll="veille" data-id="${v.id}" style="cursor:pointer"><div class="grow"><div class="title">« ${esc(v.hook)} »</div><div class="small muted">@${esc(handle(v.account) || '—')}${vViews(v) ? ' · ' + kNum(vViews(v)) + ' vues' : ''}${v.duration ? ' · ' + esc(v.duration) : ''}</div></div></div>`).join('')}</div>`
+        : `<div class="empty">Les accroches des reels analysés apparaîtront ici. Commence par 5 à 10 reels qui ont cartonné.</div>`}
+        ${done.some(v => v.endLine) ? `<h3 style="margin:18px 0 8px">Phrases de fin qui font commenter</h3><div class="rows">${done.filter(v => v.endLine).slice(0, 4).map(v => `<div class="row"><div class="grow small">« ${esc(v.endLine)} »</div></div>`).join('')}</div>` : ''}
+      </div>
+      <div style="display:flex;flex-direction:column;gap:18px">
+        <div class="card"><div class="card-head"><h3>Mes reels qui marchent</h3></div>
+          ${mine.length ? `<div class="rows">${mine.map(p => `<div class="row" data-act="edit" data-coll="posts" data-id="${p.id}" style="cursor:pointer"><div class="grow"><div class="title">${esc(p.title || 'Sans titre')}</div><div class="small muted">${esc(D.fmt(p.date))}</div></div><b>${kNum(+p.igStats.views || +p.igStats.reach || 0)}</b><span class="small muted">&nbsp;${p.igStats.views != null ? 'vues' : 'touchés'}</span></div>`).join('')}</div>`
+          : `<div class="empty">Tes statistiques Instagram arrivent ici quand Instagram est relié (<a href="#/connections">Connexions</a>).</div>`}
+        </div>
+        <div class="card v-claude"><div class="card-head"><h3>${ic('star')} Analyse et scripts avec Claude</h3></div>
+          <ol class="small" style="margin:0 0 12px;padding-left:18px;line-height:1.7">
+            <li>Ajoute les reels et les pubs qui marchent (une capture suffit).</li>
+            <li>Dans Claude, dis : « analyse ma veille BAYRATI et écris-moi des scripts ».</li>
+            <li>Claude remplit l’accroche, la structure et le pourquoi de chaque reel, puis range les scripts dans Scripts vidéo.</li>
+          </ol>
+          <button class="btn sm" data-act="vCopyAsk">${ic('script')} Copier la demande pour Claude</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+/* ---------- Page dédiée : capture à gauche, analyse à droite ---------- */
+App.views.veilleItem = {
+  render() {
+    const v = App.get('veille', App.pageId());
+    if (!v || v.deletedAt) return `${App.backLink('#/veille')}<div class="page-head"><h1>Introuvable</h1></div>`;
+    const pub = v.type === 'pub', sc = v.scriptId && App.get('scripts', v.scriptId), script = sc && !sc.deletedAt ? sc : null;
+    const sec = (label, val) => val ? `<section class="doc-sec"><h3>${label}</h3><div class="doc-text">${esc(val)}</div></section>` : '';
+    const stats = pub ? [['Tourne depuis', adAge(v) || '—']] : [['vues', v.views], ['j’aime', v.likes], ['commentaires', v.comments], ['partages', v.shares]].filter(([, n]) => +n).map(([l, n]) => [l, kNum(+n)]);
+    if (!pub && v.duration) stats.push(['durée', v.duration]);
+    const shots = [v.cover, ...(v.files || [])].filter(Boolean);
+    return `${App.backLink('#/veille')}
+      <div class="v-page">
+        <div class="v-shots">${shots.length ? shots.map(id => `<a data-file="${id}" target="_blank"><img data-file="${id}" alt=""></a>`).join('') : `<div class="empty">Pas de capture. Clique sur « Modifier » pour en ajouter.</div>`}</div>
+        <div class="doc" style="min-width:0">
+          <div class="doc-meta"><span class="tag outline">${pub ? 'Publicité' : 'Reel'}</span><span class="tag" style="--c:${isAnalysed(v) ? App.COLORS.vert : App.COLORS.sable}">${isAnalysed(v) ? 'Analysé' : 'À analyser'}</span></div>
+          <h1 class="doc-title">${v.account ? '@' + esc(handle(v.account)) : ''}${v.account && v.title ? ' · ' : ''}${esc(v.title || '')}</h1>
+          ${v.seen ? `<div class="doc-when">Repéré le ${esc(D.fmt(v.seen, { day: 'numeric', month: 'long', year: 'numeric' }))}</div>` : ''}
+          ${stats.length ? `<div class="mini-kpis" style="margin:14px 0">${stats.map(([l, n]) => `<div><b>${esc(n)}</b><span>${esc(l)}</span></div>`).join('')}</div>` : ''}
+          <div class="doc-actions"><button class="btn" data-act="editForm" data-coll="veille" data-id="${v.id}">Modifier</button>
+            ${script ? `<button class="btn ghost" data-act="edit" data-coll="scripts" data-id="${script.id}">${ic('script')} Voir le script</button>` : `<button class="btn primary" data-act="vToScript" data-id="${v.id}">${ic('script')} Créer un script à partir de ${pub ? 'cette pub' : 'ce reel'}</button>`}
+            ${v.url ? `<a class="btn ghost" href="${esc(safeUrl(v.url))}" target="_blank" rel="noopener">${ic('link')} Ouvrir</a>` : ''}</div>
+          ${v.hook ? `<blockquote class="doc-hook">${esc(v.hook)}</blockquote>` : ''}
+          ${sec('Pourquoi ça a marché', v.why)}${sec('Structure', v.structure)}${sec(pub ? 'Offre et appel à l’action' : 'Phrase de fin qui fait commenter', v.endLine)}${sec('Comment l’adapter pour moi', v.adapt)}${sec('Notes', v.notes)}
+          ${!isAnalysed(v) ? `<div class="empty" style="margin-top:24px">Pas encore analysé. Demande à Claude « analyse ma veille », ou remplis l’accroche et le pourquoi toi-même.</div>` : ''}
+        </div>
+      </div>`;
+  },
+};
+
+/* ---------- Actions ---------- */
+App.act.vTab = el => { App.state.vt = el.dataset.v; App.render(); };
+App.act.vNew = el => App.quickCreate(el.dataset.type === 'pub' ? 'veillePub' : 'veilleReel');
+App.act.vWatchRm = el => {
+  const c = vCompany(); if (!c) return; const w = watchOf(c);
+  (el.dataset.k === 'accounts' ? w.accounts : w.keywords).splice(+el.dataset.i, 1);
+  App.put('companies', c);
+};
+App.vWatchAdd = (kind, val) => {
+  val = String(val || '').trim(); const c = vCompany(); if (!val || !c) return;
+  const w = watchOf(c);
+  if (kind === 'accounts') { const h = handle(val); if (!h || w.accounts.some(x => handle(x.handle).toLowerCase() === h.toLowerCase())) return; w.accounts.push({ handle: h }); }
+  else { if (w.keywords.some(x => norm(x) === norm(val))) return; w.keywords.push(val); }
+  App.put('companies', c);
+  setTimeout(() => { const i = $(`[data-vadd="${kind}"]`); if (i) i.focus(); }, 20);
+};
+document.addEventListener('keydown', e => { const t = e.target; if (e.key === 'Enter' && t && t.dataset && t.dataset.vadd) { e.preventDefault(); App.vWatchAdd(t.dataset.vadd, t.value); } });
+
+/* Reel ou pub → script pré-rempli, relié à sa source */
+App.act.vToScript = el => {
+  const v = App.get('veille', el.dataset.id); if (!v) return;
+  const id = uid(), src = [v.account ? '@' + handle(v.account) : '', v.url].filter(Boolean).join(' · ');
+  const notes = [`Inspiré de : ${src || v.title || 'ma veille'}`, v.hook && `Accroche d’origine : ${v.hook}`, v.why && `Pourquoi ça a marché : ${v.why}`, v.structure && `Structure : ${v.structure}`, v.endLine && `Phrase de fin : ${v.endLine}`].filter(Boolean).join('\n\n');
+  v.scriptId = id; App.put('veille', v, { silent: true });
+  App.edit('scripts', { id, companyId: v.companyId, veilleId: v.id, network: (App.networkList(v.companyId).find(n => /instagram/i.test(n.label)) || {}).id || '', title: v.title || (v.account ? 'D’après @' + handle(v.account) : ''), concept: v.adapt || '', notes }, { isNew: true });
+  App.toast('Script pré-rempli à partir de ta veille : écris ta version');
+};
+App.act.vCopyAsk = async () => {
+  const c = vCompany();
+  const txt = `Analyse ma veille ${c ? c.name : ''} dans MYBOARD (onglet Veille) : pour chaque reel ou pub « à analyser », regarde les captures et remplis l’accroche, la durée, la structure, la phrase de fin qui fait commenter, pourquoi ça a marché et comment l’adapter pour moi. Ensuite, repère les accroches qui reviennent et écris-moi 5 scripts de reels (3 accroches au choix, plan par plan, texte à l’écran, légende avec mot-clé à commenter, hashtags) dans Scripts vidéo, reliés au reel qui les a inspirés.`.replace(/\s+/g, ' ');
+  try { await navigator.clipboard.writeText(txt); App.toast('Demande copiée : colle-la dans Claude'); }
+  catch (e) { App.ask('Copie cette demande pour Claude', { value: txt }); }
+};

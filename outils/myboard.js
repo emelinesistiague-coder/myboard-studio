@@ -6,8 +6,9 @@
    node outils/myboard.js relier [fichier]        enregistre la liaison (fichier « myboard-claude.json » téléchargé
                                                   depuis Paramètres → Connexions → Relier Claude ; cherché aussi dans Téléchargements)
    node outils/myboard.js etat                    vérifie la liaison, liste les entreprises et ce qu'elles contiennent
-   node outils/myboard.js lire [--entreprise X] [--type scripts,posts,stories] [--depuis AAAA-MM-JJ]
-                                                  écrit le contenu dans .claude/myboard-lecture.json et affiche un résumé
+   node outils/myboard.js lire [--entreprise X] [--type scripts,posts,stories,veille] [--depuis AAAA-MM-JJ] [--captures]
+                                                  écrit le contenu dans .claude/myboard-lecture.json et affiche un résumé.
+                                                  --captures : télécharge aussi les captures de la Veille dans .claude/myboard-captures/
    node outils/myboard.js envoyer paquet.json [--remplacer] [--essai]
                                                   ajoute les éléments du paquet (même format que « Importer des éléments »).
                                                   Un élément déjà présent est laissé tel quel, sauf avec --remplacer.
@@ -18,8 +19,8 @@ const fs = require('fs'), path = require('path'), os = require('os');
 
 const ROOT = path.resolve(__dirname, '..');
 const LINK = path.join(ROOT, '.claude', 'myboard-connexion.json');
-const COLLS = ['companies', 'tasks', 'posts', 'scripts', 'notes', 'projects', 'goals', 'transactions', 'funnels', 'funnelStats', 'campaigns', 'stories'];
-const KIND = { stories: 'story', scripts: 'script', posts: 'post', notes: 'note', projects: 'project', tasks: 'task' };
+const COLLS = ['companies', 'tasks', 'posts', 'scripts', 'notes', 'projects', 'goals', 'transactions', 'funnels', 'funnelStats', 'campaigns', 'stories', 'veille'];
+const KIND = { stories: 'story', scripts: 'script', posts: 'post', notes: 'note', projects: 'project', tasks: 'task', veille: 'veille' };
 const PASTEL = { gris: '#b3aba0', sable: '#e2c497', jaune: '#f2d36b', orange: '#f6b08a', rouge: '#ef9a9a', rose: '#f1a7c4', violet: '#bba4ef', bleu: '#94c4ef', turquoise: '#8ed5c6', vert: '#a3d69c', pistache: '#cfe39a' };
 
 const norm = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -54,12 +55,12 @@ function relier(src) {
 }
 
 /* ---------- Appels au collecteur ---------- */
-async function call(action, body = {}) {
+async function call(action, body = {}, soft) {
   const { url, key } = link();
   const r = await fetch(url, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({}, body, { action, key })) });
   const txt = await r.text(); let j;
   try { j = JSON.parse(txt); } catch (e) { die('Réponse inattendue du collecteur (HTTP ' + r.status + ')'); }
-  if (!j.ok) die(j.error || 'Le collecteur a refusé la demande');
+  if (!j.ok) { if (soft) throw new Error(j.error || 'refusé'); die(j.error || 'Le collecteur a refusé la demande'); }
   return j;
 }
 /* Tout le contenu synchronisé (une synchro sans rien envoyer ne modifie rien) */
@@ -108,8 +109,28 @@ async function lire() {
   types.forEach(t => {
     console.log(`\n${t} (${out[t].length})`);
     out[t].sort((a, b) => String(a.date || a.month || a.title || a.name).localeCompare(String(b.date || b.month || b.title || b.name)))
-      .forEach(o => console.log(`  ${o.id}  ${o.date || o.month || ''}  [${o._statut || '—'}${o._categorie ? ' · ' + o._categorie : ''}]  ${o.title || o.name || String(o.body || '').slice(0, 60)}  (${o._entreprise})`));
+      .forEach(o => console.log(t === 'veille'
+        ? `  ${o.id}  ${o.type === 'pub' ? 'pub ' : 'reel'}  [${o.why || o.hook ? 'analysé' : 'à analyser'}]  ${o.account ? '@' + String(o.account).replace(/^@/, '') + ' ' : ''}${o.title || ''}  (${o._entreprise})`
+        : `  ${o.id}  ${o.date || o.month || ''}  [${o._statut || '—'}${o._categorie ? ' · ' + o._categorie : ''}]  ${o.title || o.name || String(o.body || '').slice(0, 60)}  (${o._entreprise})`));
   });
+  /* Captures de la Veille, pour que Claude puisse les regarder */
+  if (opt('captures') && out.veille) {
+    const dir = path.join(ROOT, '.claude', 'myboard-captures'); fs.mkdirSync(dir, { recursive: true });
+    let n = 0;
+    for (const o of out.veille) {
+      o._captures = [];
+      for (const id of [o.cover, ...(o.files || [])].filter(Boolean)) {
+        const ext = { 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif', 'video/mp4': '.mp4' };
+        const known = fs.readdirSync(dir).find(x => x.startsWith(id + '.'));
+        if (known) { o._captures.push(path.join(dir, known)); continue; }
+        try { const r = await call('getFile', { id }, true); const file = path.join(dir, id + (ext[r.type] || '.jpg')); fs.writeFileSync(file, Buffer.from(r.data, 'base64')); o._captures.push(file); n++; }
+        catch (e) { console.log(`  ! capture ${id} introuvable sur le Drive (pas encore synchronisée ?)`); }
+      }
+    }
+    fs.writeFileSync(f, JSON.stringify(out, null, 1));
+    console.log(`
+${n} capture(s) téléchargée(s) dans ${path.relative(ROOT, dir)} (chemins dans _captures).`);
+  }
   console.log(`\nDétail complet : ${path.relative(ROOT, f)}`);
 }
 

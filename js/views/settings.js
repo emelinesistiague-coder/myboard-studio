@@ -81,7 +81,7 @@ function dataTab() {
   const trash = [];
   COLLS.forEach(coll => App.data[coll].forEach(o => { if (o.deletedAt) trash.push({ coll, o }); }));
   trash.sort((a, b) => b.o.deletedAt - a.o.deletedAt);
-  const label = { companies: 'Entreprise', tasks: 'Tâche', posts: 'Publication', scripts: 'Script', stories: 'Story', notes: 'Note', projects: 'Projet', goals: 'Objectif', transactions: 'Finances', funnels: 'Tunnel', funnelStats: 'Statistiques', campaigns: 'Campagne' };
+  const label = { companies: 'Entreprise', tasks: 'Tâche', posts: 'Publication', scripts: 'Script', stories: 'Story', veille: 'Veille', notes: 'Note', projects: 'Projet', goals: 'Objectif', transactions: 'Finances', funnels: 'Tunnel', funnelStats: 'Statistiques', campaigns: 'Campagne' };
   const theme = App.prefs.theme || 'auto';
   return `<div class="grid g2">
     <div class="card"><div class="card-head"><h3>Sauvegarde</h3></div>
