@@ -227,7 +227,7 @@ async function decouvrir() {
   const f = path.join(ROOT, '.claude', 'myboard-decouverte.json'); fs.writeFileSync(f, JSON.stringify(out, null, 1));
   console.log(`Compte utilisé : @${res.me} · ${recent.length} publications sur ${jours} jours`);
   out.erreurs.forEach(e => console.log('  ! ' + e));
-  recent.slice(0, top).forEach(m => console.log(`  ${m.vsAverage ? ('x' + m.vsAverage).padEnd(6) : '      '} ${String(m.like_count || 0).padStart(7)} ♥ ${String(m.comments_count || 0).padStart(5)} 💬  ${m.reel ? 'reel' : 'post'}  ${m.source}  ${String(m.caption || '').replace(/s+/g, ' ').slice(0, 70)}`));
+  recent.slice(0, top).forEach(m => console.log(`  ${m.vsAverage ? ('x' + m.vsAverage).padEnd(6) : '      '} ${String(m.like_count || 0).padStart(7)} ♥ ${String(m.comments_count || 0).padStart(5)} 💬  ${m.reel ? 'reel' : 'post'}  ${m.source}  ${String(m.caption || '').replace(/\s+/g, ' ').slice(0, 70)}`));
   console.log(`
 Détail : ${path.relative(ROOT, f)}`);
 }
