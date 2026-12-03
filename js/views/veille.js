@@ -23,7 +23,7 @@ function vCard(v) {
     : [['views', 'vues'], ['comments', 'comm.']].filter(([k]) => +v[k]).map(([k, l]) => `<span class="vc-stat">${kNum(+v[k])} ${l}</span>`).join('') + (v.duration ? `<span class="vc-stat">${esc(v.duration)}</span>` : '');
   return `<div class="vcard" data-act="edit" data-coll="veille" data-id="${v.id}">
     <div class="vc-img">${v.cover ? `<img data-file="${v.cover}" alt="">` : `<span>${ic(pub ? 'target' : 'film')}</span>`}
-      <span class="vc-badge ${isAnalysed(v) ? 'ok' : ''}">${isAnalysed(v) ? 'Analysé' : 'À analyser'}</span></div>
+      <span class="vc-badge ${isAnalysed(v) ? 'ok' : ''}">${isAnalysed(v) ? 'Analysé' : 'À analyser'}</span>${v.scriptAsk && !(v.scriptId && App.get('scripts', v.scriptId)) ? '<span class="vc-badge ask">Script demandé</span>' : ''}</div>
     <div class="vc-body">
       <div class="vc-acc">${App.scope() === 'all' ? App.cdot(v.companyId) + ' ' : ''}${v.account ? '@' + esc(handle(v.account)) : esc(v.title || 'Sans titre')}</div>
       ${v.hook ? `<div class="vc-hook">« ${esc(v.hook)} »</div>` : v.title && v.account ? `<div class="vc-hook muted">${esc(v.title)}</div>` : ''}
@@ -132,8 +132,9 @@ App.views.veilleItem = {
           ${v.seen ? `<div class="doc-when">Repéré le ${esc(D.fmt(v.seen, { day: 'numeric', month: 'long', year: 'numeric' }))}</div>` : ''}
           ${stats.length ? `<div class="mini-kpis" style="margin:14px 0">${stats.map(([l, n]) => `<div><b>${esc(n)}</b><span>${esc(l)}</span></div>`).join('')}</div>` : ''}
           <div class="doc-actions"><button class="btn" data-act="editForm" data-coll="veille" data-id="${v.id}">Modifier</button>
-            ${script ? `<button class="btn ghost" data-act="edit" data-coll="scripts" data-id="${script.id}">${ic('script')} Voir le script</button>` : `<button class="btn primary" data-act="vToScript" data-id="${v.id}">${ic('script')} Créer un script à partir de ${pub ? 'cette pub' : 'ce reel'}</button>`}
+            ${script ? `<button class="btn ghost" data-act="edit" data-coll="scripts" data-id="${script.id}">${ic('script')} Voir le script</button>` : v.scriptAsk ? '' : `<button class="btn primary" data-act="vAsk" data-id="${v.id}">${ic('star')} Demander un script à Claude</button>`}
             ${v.url ? `<a class="btn ghost" href="${esc(safeUrl(v.url))}" target="_blank" rel="noopener">${ic('link')} Ouvrir</a>` : ''}</div>
+          ${!script && v.scriptAsk ? vAskBox(v, pub) : ''}
           ${v.hook ? `<blockquote class="doc-hook">${esc(v.hook)}</blockquote>` : ''}
           ${sec('Pourquoi ça a marché', v.why)}${sec('Structure', v.structure)}${sec(pub ? 'Offre et appel à l’action' : 'Phrase de fin qui fait commenter', v.endLine)}${sec('Comment l’adapter pour moi', v.adapt)}${sec('Notes', v.notes)}
           ${!isAnalysed(v) ? `<div class="empty" style="margin-top:24px">Pas encore analysé. Demande à Claude « analyse ma veille », ou remplis l’accroche et le pourquoi toi-même.</div>` : ''}
@@ -142,7 +143,25 @@ App.views.veilleItem = {
   },
 };
 
+/* Demande de script en attente : Claude la prend au prochain passage (toutes les heures, de 8 h à 22 h) */
+function vAskBox(v, pub) {
+  const when = new Date(v.scriptAsk);
+  const t = when.toLocaleString('fr-FR', { weekday: 'long', hour: '2-digit', minute: '2-digit' });
+  return `<div class="v-ask"><div class="v-ask-dot"></div><div class="grow"><b>Claude écrit ton script</b>
+    <div class="small muted">Demandé ${esc(t)}. Il arrive dans Scripts vidéo au prochain passage de Claude (toutes les heures de 8 h à 22 h, quand l’appli Claude est ouverte sur ton ordinateur). Il reprend la mécanique de ${pub ? 'cette pub' : 'ce reel'} et l’adapte à BAYRATI.</div>
+    <div class="v-ask-act"><button class="btn ghost sm" data-act="vAskCancel" data-id="${v.id}">Annuler la demande</button><button class="btn ghost sm" data-act="vToScript" data-id="${v.id}">L’écrire moi-même</button></div></div></div>`;
+}
+
 /* ---------- Actions ---------- */
+App.act.vAsk = el => {
+  const v = App.get('veille', el.dataset.id); if (!v) return;
+  v.scriptAsk = Date.now(); App.put('veille', v);
+  App.toast('Demande envoyée à Claude : ton script arrive dans Scripts vidéo');
+};
+App.act.vAskCancel = el => {
+  const v = App.get('veille', el.dataset.id); if (!v) return;
+  delete v.scriptAsk; App.put('veille', v);
+};
 App.act.vTab = el => { App.state.vt = el.dataset.v; App.render(); };
 App.act.vNew = el => App.quickCreate(el.dataset.type === 'pub' ? 'veillePub' : 'veilleReel');
 App.act.vWatchRm = el => {
@@ -165,7 +184,7 @@ App.act.vToScript = el => {
   const v = App.get('veille', el.dataset.id); if (!v) return;
   const id = uid(), src = [v.account ? '@' + handle(v.account) : '', v.url].filter(Boolean).join(' · ');
   const notes = [`Inspiré de : ${src || v.title || 'ma veille'}`, v.hook && `Accroche d’origine : ${v.hook}`, v.why && `Pourquoi ça a marché : ${v.why}`, v.structure && `Structure : ${v.structure}`, v.endLine && `Phrase de fin : ${v.endLine}`].filter(Boolean).join('\n\n');
-  v.scriptId = id; App.put('veille', v, { silent: true });
+  v.scriptId = id; delete v.scriptAsk; App.put('veille', v, { silent: true });
   App.edit('scripts', { id, companyId: v.companyId, veilleId: v.id, network: (App.networkList(v.companyId).find(n => /instagram/i.test(n.label)) || {}).id || '', title: v.title || (v.account ? 'D’après @' + handle(v.account) : ''), concept: v.adapt || '', notes }, { isNew: true });
   App.toast('Script pré-rempli à partir de ta veille : écris ta version');
 };

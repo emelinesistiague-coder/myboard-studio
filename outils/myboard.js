@@ -13,6 +13,8 @@
                                                   veille Instagram : publications récentes des comptes et hashtags suivis
                                                   (fiche entreprise → watch), classées par engagement, dans .claude/myboard-decouverte.json ;
                                                   les images des meilleures dans .claude/myboard-captures/decouverte/
+   node outils/myboard.js demandes                scripts demandés depuis l'onglet Veille (bouton « Demander un script à Claude ») et pas encore écrits ;
+                                                  détail + captures dans .claude/myboard-demandes.json. « Aucune demande » sinon.
    node outils/myboard.js envoyer paquet.json [--remplacer] [--essai]
                                                   ajoute les éléments du paquet (même format que « Importer des éléments »).
                                                   Un élément déjà présent est laissé tel quel, sauf avec --remplacer.
@@ -232,6 +234,32 @@ async function decouvrir() {
 Détail : ${path.relative(ROOT, f)}`);
 }
 
+/* Scripts demandés depuis l'appli : élément de veille avec scriptAsk et sans script existant */
+async function demandes() {
+  const { data } = await snapshot();
+  const live = id => id && data.scripts.some(x => x.id === id);
+  const list = data.veille.filter(v => v.scriptAsk && !live(v.scriptId));
+  if (!list.length) { console.log('Aucune demande.'); return; }
+  const dir = path.join(ROOT, '.claude', 'myboard-captures'); fs.mkdirSync(dir, { recursive: true });
+  const ext = { 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif', 'video/mp4': '.mp4' };
+  for (const v of list) {
+    v._entreprise = (data.companies.find(c => c.id === v.companyId) || {}).name || '';
+    v._captures = [];
+    for (const id of [v.cover, ...(v.files || [])].filter(Boolean)) {
+      const known = fs.readdirSync(dir).find(x => x.startsWith(id + '.'));
+      if (known) { v._captures.push(path.join(dir, known)); continue; }
+      try { const r = await call('getFile', { id }, true); const file = path.join(dir, id + (ext[r.type] || '.jpg')); fs.writeFileSync(file, Buffer.from(r.data, 'base64')); v._captures.push(file); }
+      catch (e) { /* capture pas encore synchronisée */ }
+    }
+    delete v._s;
+    console.log(`  ${v.id}  ${v.type === 'pub' ? 'pub ' : 'reel'}  demandé le ${new Date(v.scriptAsk).toLocaleString('fr-FR')}  ${v.account ? '@' + String(v.account).replace(/^@/, '') + ' ' : ''}${v.title || ''}  (${v._entreprise})`);
+  }
+  const f = path.join(ROOT, '.claude', 'myboard-demandes.json');
+  fs.writeFileSync(f, JSON.stringify({ lecture: new Date().toISOString(), demandes: list }, null, 1));
+  console.log(`
+${list.length} demande(s). Détail : ${path.relative(ROOT, f)}`);
+}
+
 (async () => {
   if (typeof fetch !== 'function') die('Node.js 18 ou plus récent est nécessaire.');
   if (cmd === 'relier') return relier(args[1]);
@@ -239,5 +267,6 @@ Détail : ${path.relative(ROOT, f)}`);
   if (cmd === 'lire') return lire();
   if (cmd === 'envoyer') return envoyer();
   if (cmd === 'decouvrir') return decouvrir();
+  if (cmd === 'demandes') return demandes();
   console.log(fs.readFileSync(__filename, 'utf8').split('*/')[0].replace(/^[\s\S]*?\/\*/, '').trim());
 })().catch(e => die(e.message || e));

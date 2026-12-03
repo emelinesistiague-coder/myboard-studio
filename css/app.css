@@ -1013,3 +1013,8 @@ body.tg-dragging, body.tg-dragging * { cursor: grabbing !important; }
 .v-shots { display: flex; flex-direction: column; gap: 10px; position: sticky; top: 16px; }
 .v-shots img { width: 100%; border-radius: var(--radius-sm); border: 1px solid var(--line); display: block; }
 @media (max-width: 760px) { .v-page { grid-template-columns: 1fr; } .v-shots { position: static; flex-direction: row; overflow-x: auto; } .v-shots a { flex: 0 0 60%; } .vgrid { grid-template-columns: repeat(2, 1fr); gap: 10px; } }
+.vc-badge.ask { left: auto; right: 8px; color: #7a5bc4; }
+.v-ask { display: flex; gap: 12px; align-items: flex-start; margin: 18px 0 6px; padding: 14px 16px; border-radius: 12px; background: var(--card, #fff); border: 1px solid rgba(187,164,239,.55); }
+.v-ask-dot { flex: none; width: 10px; height: 10px; margin-top: 6px; border-radius: 50%; background: #bba4ef; animation: vAskPulse 1.6s ease-in-out infinite; }
+.v-ask-act { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+@keyframes vAskPulse { 50% { opacity: .35; transform: scale(.8); } }
