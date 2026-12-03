@@ -7,6 +7,7 @@
  *  - Statistiques Instagram, pages Facebook et dépenses Publicités Meta (toutes les heures)
  *  - Statistiques YouTube (toutes les heures)
  *  - Statistiques des sites qui ont leur propre mesure d'audience (ex. bayrati.com), toutes les heures
+ *  - Veille Instagram à la demande : publications des comptes de la niche et des hashtags (action « discover »)
  *  - Synchronisation des données de l'application entre ordinateur et téléphone (Google Drive)
  *
  * Installation : voir collecteur/GUIDE.md. Tes clés secrètes se mettent dans
@@ -15,7 +16,7 @@
 
 const P = PropertiesService.getScriptProperties();
 const TZ = Session.getScriptTimeZone();
-const VERSION = 4;
+const VERSION = 5;
 const SHEETS = {
   Visites: ['ts', 'date', 'page', 'vid', 'type', 'source', 'medium', 'campaign'],
   VisitesJour: ['date', 'page', 'source', 'medium', 'campaign', 'visitors', 'clicks'],
@@ -75,6 +76,7 @@ function doPost(e) {
       case 'stamp': return json({ ok: true, stamp: +P.getProperty('SYNC_STAMP') || 0, version: VERSION });
       case 'setSecret': return json(setSecret(b));
       case 'test': return json(testSource(b.source, b.since));
+      case 'discover': return json(discover(b));
     }
     return json({ ok: false, error: 'Action inconnue' });
   } catch (err) { log('Application', err.message); return json({ ok: false, error: err.message }); }
@@ -333,6 +335,35 @@ function fetchAds() {
   });
   upsert('Pubs', out, 0);
   P.setProperty('ADS_DONE', '1');
+}
+
+/* ====================== Veille Instagram (outil officiel, comptes pro et créateurs) ======================
+   Appelée par Claude (outils/myboard.js decouvrir) : rien n'est stocké ici, les résultats repartent aussitôt. */
+const DISC_FIELDS = ['id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count,media_url,thumbnail_url', 'id,caption,media_type,permalink,timestamp,like_count,comments_count,media_url', 'id,caption,media_type,permalink,timestamp,like_count,comments_count'];
+function discover(b) {
+  if (!P.getProperty('META_TOKEN')) return { ok: false, error: 'Instagram n’est pas relié au collecteur' };
+  const mine = graphAll('me/accounts', 'fields=instagram_business_account%7Bid,username%7D&limit=100').map(pg => pg.instagram_business_account).filter(Boolean);
+  const want = String(b.ig || '').replace(/^@/, '').toLowerCase();
+  const me = mine.find(a => String(a.username).toLowerCase() === want) || mine[0];
+  if (!me) return { ok: false, error: 'Aucun compte Instagram professionnel relié' };
+  const tryFields = fn => { let err; for (const f of DISC_FIELDS) { try { return fn(f); } catch (e) { err = e; if (!/field|champ|param/i.test(String(e.message || e))) break; } } throw err; }; // on ne réessaie que si un champ est refusé
+  const accounts = (b.accounts || []).slice(0, 40).map(h => {
+    const u = String(h).replace(/^@/, '').trim();
+    try {
+      const d = tryFields(f => graph(me.id, 'fields=' + encodeURIComponent('business_discovery.username(' + u + '){username,name,biography,followers_count,media_count,media.limit(' + Math.min(+b.limit || 25, 50) + '){' + f + '}}')).business_discovery);
+      return { username: d.username, name: d.name || '', bio: (d.biography || '').slice(0, 300), followers: d.followers_count || 0, media: ((d.media || {}).data || []) };
+    } catch (e) { return { username: u, error: String(e.message || e) }; }
+  });
+  const hashtags = (b.hashtags || []).slice(0, 10).map(t => {
+    const tag = String(t).replace(/^#/, '').trim();
+    try {
+      const id = ((graph('ig_hashtag_search', 'user_id=' + me.id + '&q=' + encodeURIComponent(tag)).data || [])[0] || {}).id;
+      if (!id) return { tag, error: 'Hashtag introuvable' };
+      const media = tryFields(f => graph(id + '/top_media', 'user_id=' + me.id + '&limit=' + Math.min(+b.limit || 25, 50) + '&fields=' + f.replace(',thumbnail_url', '')).data || []);
+      return { tag, media };
+    } catch (e) { return { tag, error: String(e.message || e) }; }
+  });
+  return { ok: true, me: me.username, accounts, hashtags };
 }
 
 /* ====================== Facebook (pages) ====================== */

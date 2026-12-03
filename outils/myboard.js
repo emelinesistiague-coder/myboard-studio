@@ -9,6 +9,10 @@
    node outils/myboard.js lire [--entreprise X] [--type scripts,posts,stories,veille] [--depuis AAAA-MM-JJ] [--captures]
                                                   écrit le contenu dans .claude/myboard-lecture.json et affiche un résumé.
                                                   --captures : télécharge aussi les captures de la Veille dans .claude/myboard-captures/
+   node outils/myboard.js decouvrir --entreprise X [--jours 30] [--comptes a,b] [--hashtags x,y] [--top 15]
+                                                  veille Instagram : publications récentes des comptes et hashtags suivis
+                                                  (fiche entreprise → watch), classées par engagement, dans .claude/myboard-decouverte.json ;
+                                                  les images des meilleures dans .claude/myboard-captures/decouverte/
    node outils/myboard.js envoyer paquet.json [--remplacer] [--essai]
                                                   ajoute les éléments du paquet (même format que « Importer des éléments »).
                                                   Un élément déjà présent est laissé tel quel, sauf avec --remplacer.
@@ -154,6 +158,7 @@ async function envoyer() {
     list.forEach(x => { if (!arr.some(y => norm(y.label) === norm(x.label))) { arr.push({ id: slug(x.label), label: x.label, color: PASTEL[x.color] || x.color || PASTEL.gris }); catAdded.push(`${kind} « ${x.label} »`); } });
   });
   (j.networks || []).forEach(x => { if (!c.networks.some(y => norm(y.label) === norm(x.label))) { c.networks.push({ id: slug(x.label), label: x.label, color: PASTEL[x.color] || x.color || PASTEL.gris }); catAdded.push(`réseau « ${x.label} »`); } });
+  if (j.watch) { const w = c.watch = c.watch || {}; ['accounts', 'keywords', 'hashtags'].forEach(k => { if (!j.watch[k]) return; const cur = w[k] = w[k] || []; const key = x => norm(typeof x === 'string' ? x : x.handle).replace(/^[@#]/, ''); j.watch[k].forEach(x => { if (!cur.some(y => key(y) === key(x))) { cur.push(x); catAdded.push(`veille « ${typeof x === 'string' ? x : '@' + x.handle} »`); } }); }); }
   if (catAdded.length) { c.updatedAt = now; items.companies = [c]; }
   const byLabel = (list, v) => { if (!v) return ''; const f = (list || []).find(x => norm(x.label) === norm(v) || x.id === v); return f ? f.id : ''; };
   const firstOpen = l => ((l || []).find(s => !s.done) || (l || [])[0] || {}).id;
@@ -190,11 +195,49 @@ async function envoyer() {
   console.log('\n✓ Envoyé. Ça apparaît dans MYBOARD à la prochaine synchro (quelques secondes si l’appli est ouverte).');
 }
 
+/* ---------- Veille Instagram (collecteur v5 : action discover) ---------- */
+async function decouvrir() {
+  const { data } = await snapshot();
+  const c = companyOf(data, opt('entreprise') || die('Indique --entreprise'));
+  const w = c.watch || {}, list = v => String(v || '').split(',').map(x => x.trim()).filter(Boolean);
+  const accounts = opt('comptes') ? list(opt('comptes')) : (w.accounts || []).map(a => a.handle || a);
+  const hashtags = opt('hashtags') ? list(opt('hashtags')) : (w.hashtags || []);
+  if (!accounts.length && !hashtags.length) die('Aucun compte ni hashtag suivi pour ' + c.name + ' (fiche entreprise → watch, ou --comptes / --hashtags)');
+  const jours = +opt('jours') || 30, since = Date.now() - jours * 864e5, top = +opt('top') || 15;
+  const res = await call('discover', { accounts, hashtags, limit: 30 });
+  const posts = [];
+  res.accounts.forEach(a => (a.media || []).forEach(m => posts.push({ source: '@' + a.username, followers: a.followers, ...m })));
+  res.hashtags.forEach(h => (h.media || []).forEach(m => posts.push({ source: '#' + h.tag, followers: 0, ...m })));
+  const seen = new Set();
+  const recent = posts.filter(m => !seen.has(m.id) && seen.add(m.id) && (!m.timestamp || Date.parse(m.timestamp) >= since)).map(m => {
+    const eng = (+m.like_count || 0) + 3 * (+m.comments_count || 0);
+    /* Par compte : engagement rapporté à sa moyenne (un reel qui « explose » pour ce compte-là) ; hashtags : engagement brut */
+    return Object.assign(m, { reel: m.media_product_type === 'REELS' || m.media_type === 'VIDEO', engagement: eng });
+  });
+  const avg = {}; recent.forEach(m => { const a = avg[m.source] = avg[m.source] || { n: 0, s: 0 }; a.n++; a.s += m.engagement; });
+  recent.forEach(m => { const a = avg[m.source]; m.vsAverage = m.source[0] === '@' && a.n > 2 ? Math.round(m.engagement / (a.s / a.n) * 10) / 10 : null; m.perFollower = m.followers ? Math.round(m.engagement / m.followers * 1000) / 10 : null; });
+  recent.sort((a, b) => (b.vsAverage || 0) - (a.vsAverage || 0) || b.engagement - a.engagement);
+  const dir = path.join(ROOT, '.claude', 'myboard-captures', 'decouverte'); fs.mkdirSync(dir, { recursive: true });
+  for (const m of recent.slice(0, top)) {
+    const u = m.thumbnail_url || (m.media_type === 'IMAGE' || m.media_type === 'CAROUSEL_ALBUM' ? m.media_url : '');
+    if (!u) continue;
+    try { const r = await fetch(u); if (r.ok) { const f = path.join(dir, m.id + '.jpg'); fs.writeFileSync(f, Buffer.from(await r.arrayBuffer())); m._image = f; } } catch (e) { }
+  }
+  const out = { lecture: new Date().toISOString(), entreprise: c.name, depuis: jours + ' jours', erreurs: [...res.accounts, ...res.hashtags].filter(x => x.error).map(x => (x.username ? '@' + x.username : '#' + x.tag) + ' : ' + x.error), comptes: res.accounts.filter(a => !a.error).map(a => ({ username: a.username, name: a.name, bio: a.bio, followers: a.followers, publications: (a.media || []).length })), publications: recent };
+  const f = path.join(ROOT, '.claude', 'myboard-decouverte.json'); fs.writeFileSync(f, JSON.stringify(out, null, 1));
+  console.log(`Compte utilisé : @${res.me} · ${recent.length} publications sur ${jours} jours`);
+  out.erreurs.forEach(e => console.log('  ! ' + e));
+  recent.slice(0, top).forEach(m => console.log(`  ${m.vsAverage ? ('x' + m.vsAverage).padEnd(6) : '      '} ${String(m.like_count || 0).padStart(7)} ♥ ${String(m.comments_count || 0).padStart(5)} 💬  ${m.reel ? 'reel' : 'post'}  ${m.source}  ${String(m.caption || '').replace(/s+/g, ' ').slice(0, 70)}`));
+  console.log(`
+Détail : ${path.relative(ROOT, f)}`);
+}
+
 (async () => {
   if (typeof fetch !== 'function') die('Node.js 18 ou plus récent est nécessaire.');
   if (cmd === 'relier') return relier(args[1]);
   if (cmd === 'etat') return etat();
   if (cmd === 'lire') return lire();
   if (cmd === 'envoyer') return envoyer();
+  if (cmd === 'decouvrir') return decouvrir();
   console.log(fs.readFileSync(__filename, 'utf8').split('*/')[0].replace(/^[\s\S]*?\/\*/, '').trim());
 })().catch(e => die(e.message || e));

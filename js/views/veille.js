@@ -14,7 +14,7 @@ const adLibUrl = q => 'https://www.facebook.com/ads/library/?active_status=activ
 
 /* Comptes et mots-clés suivis : rangés dans la fiche de l'entreprise (synchronisés avec elle) */
 const vCompany = () => App.company(App.defaultCompanyId());
-const watchOf = c => { c.watch = c.watch || {}; c.watch.accounts = c.watch.accounts || []; c.watch.keywords = c.watch.keywords || []; return c.watch; };
+const watchOf = c => { c.watch = c.watch || {}; ['accounts', 'hashtags', 'keywords'].forEach(k => c.watch[k] = c.watch[k] || []); return c.watch; };
 
 const kNum = n => n >= 1e6 ? (Math.round(n / 1e5) / 10).toString().replace('.', ',') + ' M' : n >= 1e4 ? Math.round(n / 1e3) + ' k' : App.num(n);
 function vCard(v) {
@@ -32,22 +32,22 @@ function vCard(v) {
 }
 const vEmpty = (title, txt, btn) => `<div class="empty-big"><h2>${title}</h2><p>${txt}</p>${btn || ''}</div>`;
 
-/* Colonne de droite : comptes à surveiller ou mots-clés de la bibliothèque publicitaire */
+/* Colonne de droite : comptes, hashtags ou mots-clés suivis. Claude les parcourt chaque semaine. */
+const SIDE = {
+  accounts: { title: 'Comptes surveillés', ph: '+ @compte (Entrée)', none: 'Aucun compte pour l’instant.', label: x => '@' + handle(x.handle), url: x => igUrl(x.handle) },
+  hashtags: { title: 'Hashtags surveillés', ph: '+ #hashtag (Entrée)', none: 'Aucun hashtag pour l’instant.', label: x => '#' + String(x).replace(/^#/, ''), url: x => 'https://www.instagram.com/explore/tags/' + encodeURIComponent(String(x).replace(/^#/, '')) + '/' },
+  keywords: { title: 'Pubs à surveiller', ph: '+ mot-clé, ex. recette sunnah (Entrée)', none: 'Aucun mot-clé pour l’instant.', label: x => x, url: adLibUrl, help: 'Chaque mot-clé ouvre la Bibliothèque publicitaire de Meta. Claude y relève les pubs qui tournent depuis plus de 3 mois.' },
+};
 function vSide(kind) {
   const c = vCompany(); if (!c) return '';
-  const w = watchOf(c), acc = kind === 'accounts';
-  const list = acc ? w.accounts : w.keywords;
+  const w = watchOf(c), k = SIDE[kind], acc = kind === 'accounts', list = w[kind] || [];
   return `<div class="card" style="padding:16px;--c:${App.COLORS.violet}">
-    <h3 class="side-h"><i></i>${acc ? 'Comptes à surveiller' : 'Pubs à surveiller'}</h3>
-    <div class="small muted" style="margin:-2px 0 10px">${acc ? 'Ouvre leur profil, repère le reel qui a explosé, fais une capture et ajoute-le ici.' : 'Chaque mot-clé ouvre la Bibliothèque publicitaire de Meta. Une pub qui tourne depuis plus de 3 mois rapporte : capture-la.'}${App.scope() === 'all' ? ` <b>${esc(c.name)}</b>.` : ''}</div>
-    <div class="side-list">${list.map((x, i) => {
-      const label = acc ? '@' + handle(x.handle) : x;
-      const url = acc ? igUrl(x.handle) : adLibUrl(x);
-      return `<div class="side-row v-watch"><a class="grow" href="${esc(url)}" target="_blank" rel="noopener">${esc(label)}${acc && x.note ? `<span class="small muted"> · ${esc(x.note)}</span>` : ''}</a>
+    <h3 class="side-h"><i></i>${k.title}</h3>
+    ${k.help || App.scope() === 'all' ? `<div class="small muted" style="margin:-2px 0 10px">${k.help || ''}${App.scope() === 'all' ? ` <b>${esc(c.name)}</b>.` : ''}</div>` : ''}
+    <div class="side-list">${list.map((x, i) => `<div class="side-row v-watch"><a class="grow" href="${esc(k.url(x))}" target="_blank" rel="noopener">${esc(k.label(x))}${acc && x.note ? `<span class="small muted"> · ${esc(x.note)}</span>` : ''}</a>
         ${acc ? `<span class="n">${App.list('veille', v => v.companyId === c.id && handle(v.account).toLowerCase() === handle(x.handle).toLowerCase()).length || ''}</span>` : ''}
-        <button class="iconbtn" data-act="vWatchRm" data-k="${kind}" data-i="${i}" title="Retirer">${ic('x')}</button></div>`;
-    }).join('') || `<div class="small muted">${acc ? 'Aucun compte pour l’instant.' : 'Aucun mot-clé pour l’instant.'}</div>`}</div>
-    <input class="inline-add" style="margin-top:8px" placeholder="${acc ? '+ @compte (Entrée)' : '+ mot-clé, ex. recette sunnah (Entrée)'}" data-vadd="${kind}">
+        <button class="iconbtn" data-act="vWatchRm" data-k="${kind}" data-i="${i}" title="Retirer">${ic('x')}</button></div>`).join('') || `<div class="small muted">${k.none}</div>`}</div>
+    <input class="inline-add" style="margin-top:8px" placeholder="${k.ph}" data-vadd="${kind}">
   </div>`;
 }
 
@@ -65,8 +65,8 @@ App.views.veille = {
     const todo = reels.filter(v => !isAnalysed(v)).length;
     const tabs = [['home', 'Vue d’ensemble'], ['reels', `Reels gagnants${reels.length ? ' · ' + reels.length : ''}`], ['pubs', `Pubs${pubs.length ? ' · ' + pubs.length : ''}`]];
     let body = '';
-    if (tab === 'reels') body = `<div class="studio"><div style="min-width:0">${reels.length ? `<div class="vgrid">${reels.map(vCard).join('')}</div>` : vEmpty('Aucun reel pour l’instant', 'Ajoute les reels qui ont explosé dans ta niche : une capture suffit, Claude s’occupe de l’analyse.', `<button class="btn primary" data-act="vNew" data-type="reel">${ic('plus')} Ajouter un reel</button>`)}</div><div class="side-col">${vSide('accounts')}</div></div>`;
-    else if (tab === 'pubs') body = `<div class="studio"><div style="min-width:0">${pubs.length ? `<div class="vgrid">${pubs.map(vCard).join('')}</div>` : vEmpty('Aucune pub pour l’instant', 'Ouvre un mot-clé à droite, repère les pubs qui tournent depuis longtemps et ajoute leur capture.', `<button class="btn primary" data-act="vNew" data-type="pub">${ic('plus')} Ajouter une pub</button>`)}</div><div class="side-col">${vSide('keywords')}</div></div>`;
+    if (tab === 'reels') body = `<div class="studio"><div style="min-width:0">${reels.length ? `<div class="vgrid">${reels.map(vCard).join('')}</div>` : vEmpty('Aucun reel pour l’instant', 'Chaque lundi, Claude parcourt les comptes et hashtags surveillés, range ici les reels qui ont explosé et en tire tes scripts.', `<button class="btn primary" data-act="vNew" data-type="reel">${ic('plus')} Ajouter un reel</button>`)}</div><div class="side-col">${vSide('accounts')}${vSide('hashtags')}</div></div>`;
+    else if (tab === 'pubs') body = `<div class="studio"><div style="min-width:0">${pubs.length ? `<div class="vgrid">${pubs.map(vCard).join('')}</div>` : vEmpty('Aucune pub pour l’instant', 'Chaque lundi, Claude parcourt la Bibliothèque publicitaire de Meta avec les mots-clés à droite.', `<button class="btn primary" data-act="vNew" data-type="pub">${ic('plus')} Ajouter une pub</button>`)}</div><div class="side-col">${vSide('keywords')}</div></div>`;
     else body = vHome(reels, pubs, todo);
     return `
       <div class="page-head"><div><h1>Veille</h1><div class="sub">Ce qui explose dans ta niche, pourquoi, et comment l’adapter.</div></div>
@@ -103,11 +103,11 @@ function vHome(reels, pubs, todo) {
         </div>
         <div class="card v-claude"><div class="card-head"><h3>${ic('star')} Analyse et scripts avec Claude</h3></div>
           <ol class="small" style="margin:0 0 12px;padding-left:18px;line-height:1.7">
-            <li>Ajoute les reels et les pubs qui marchent (une capture suffit).</li>
-            <li>Dans Claude, dis : « analyse ma veille BAYRATI et écris-moi des scripts ».</li>
-            <li>Claude remplit l’accroche, la structure et le pourquoi de chaque reel, puis range les scripts dans Scripts vidéo.</li>
+            <li>Chaque lundi, Claude parcourt les comptes, hashtags et pubs surveillés.</li>
+            <li>Il range ici les reels qui ont explosé, avec l’accroche, la structure et le pourquoi.</li>
+            <li>Il écrit tes scripts de la semaine dans Scripts vidéo : il ne te reste qu’à tourner.</li>
           </ol>
-          <button class="btn sm" data-act="vCopyAsk">${ic('script')} Copier la demande pour Claude</button>
+          <div class="small muted">Tu peux aussi ajouter un reel toi-même avec « + Reel gagnant ».</div>
         </div>
       </div>
     </div>`;
@@ -147,14 +147,14 @@ App.act.vTab = el => { App.state.vt = el.dataset.v; App.render(); };
 App.act.vNew = el => App.quickCreate(el.dataset.type === 'pub' ? 'veillePub' : 'veilleReel');
 App.act.vWatchRm = el => {
   const c = vCompany(); if (!c) return; const w = watchOf(c);
-  (el.dataset.k === 'accounts' ? w.accounts : w.keywords).splice(+el.dataset.i, 1);
+  w[el.dataset.k].splice(+el.dataset.i, 1);
   App.put('companies', c);
 };
 App.vWatchAdd = (kind, val) => {
   val = String(val || '').trim(); const c = vCompany(); if (!val || !c) return;
   const w = watchOf(c);
   if (kind === 'accounts') { const h = handle(val); if (!h || w.accounts.some(x => handle(x.handle).toLowerCase() === h.toLowerCase())) return; w.accounts.push({ handle: h }); }
-  else { if (w.keywords.some(x => norm(x) === norm(val))) return; w.keywords.push(val); }
+  else { if (kind === 'hashtags') val = val.replace(/^#/, '').replace(/s+/g, ''); if (!val || w[kind].some(x => norm(x) === norm(val))) return; w[kind].push(val); }
   App.put('companies', c);
   setTimeout(() => { const i = $(`[data-vadd="${kind}"]`); if (i) i.focus(); }, 20);
 };
