@@ -18,6 +18,7 @@
    node outils/myboard.js envoyer paquet.json [--remplacer] [--essai]
                                                   ajoute les éléments du paquet (même format que « Importer des éléments »).
                                                   Un élément déjà présent est laissé tel quel, sauf avec --remplacer.
+                                                  Un élément avec "supprimer": true part à la corbeille de l’appli (avec --remplacer).
                                                   --essai : montre ce qui serait envoyé, sans rien envoyer.
 */
 'use strict';
@@ -184,6 +185,8 @@ async function envoyer() {
       if (src.status && !o.status) report.push(`  ! statut « ${src.status} » inconnu pour ${o.title || o.name}`);
       if (src.category && !o.category) report.push(`  ! catégorie « ${src.category} » inconnue pour ${o.title || o.name}`);
       o.createdAt = (cur && cur.createdAt) || now; o.updatedAt = now; delete o.deletedAt; delete o._s;
+      /* "supprimer": true → mis à la corbeille de l'appli (récupérable), avec --remplacer */
+      if (src.supprimer) { if (!cur) { report.push(`  ! ${src.id} introuvable, rien à supprimer`); return; } o.deletedAt = now; delete o.supprimer; (items[coll] = items[coll] || []).push(o); updated++; report.push(`  - ${coll.padEnd(8)} ${o.date || ''} ${o.title || o.name || ''} (à la corbeille)`); return; }
       (items[coll] = items[coll] || []).push(o); cur ? updated++ : added++;
       report.push(`  ${cur ? '~' : '+'} ${coll.padEnd(8)} ${o.date || o.month || ''} ${o.title || o.name || String(o.body || '').slice(0, 50)}`);
     });
