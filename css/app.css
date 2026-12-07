@@ -935,6 +935,12 @@ body.tg-dragging, body.tg-dragging * { cursor: grabbing !important; }
 @media (max-width: 600px) { .srow { gap: 12px; padding: 12px 6px; } .srow .tag.st { display: none; } }
 @media (max-width: 600px) { .sf-bar { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px 24px; padding: 0 16px 4px; scrollbar-width: none; } .sf-bar input.input { min-width: 150px; } .sf-bar .input { flex: none; } }
 .sgroup, .sf-bar { max-width: 920px; }
+.sgroup.vweek { max-width: none; }
+.vweek h2 { flex-wrap: wrap; }
+.vweek h2 em { font-style: normal; font-size: 12px; font-weight: 600; color: var(--accent); }
+.vw-h { font-size: 13.5px; color: var(--muted); margin: 16px 0 8px; }
+.kpi-link { font: inherit; color: inherit; text-align: left; border: 0; cursor: pointer; display: block; width: 100%; }
+.kpi-link:hover .link-more { text-decoration: underline; }
 .srow-tags { display: flex; gap: 6px; align-items: center; flex: none; }
 .srow .tag.cat { font-weight: 500; font-size: 12.5px; padding: 3px 11px; }
 

@@ -63,10 +63,11 @@ App.views.veille = {
     const reels = all.filter(v => v.type !== 'pub').sort((a, b) => vViews(b) - vViews(a) || (b.seen || '').localeCompare(a.seen || ''));
     const pubs = all.filter(v => v.type === 'pub').sort((a, b) => (App.adMonths(b) || 0) - (App.adMonths(a) || 0));
     const todo = reels.filter(v => !isAnalysed(v)).length;
-    const tabs = [['home', 'Vue d’ensemble'], ['reels', `Reels gagnants${reels.length ? ' · ' + reels.length : ''}`], ['pubs', `Pubs${pubs.length ? ' · ' + pubs.length : ''}`]];
+    const tabs = [['home', 'Vue d’ensemble'], ['weeks', 'Par semaine'], ['reels', `Reels gagnants${reels.length ? ' · ' + reels.length : ''}`], ['pubs', `Pubs${pubs.length ? ' · ' + pubs.length : ''}`]];
     let body = '';
     if (tab === 'reels') body = `<div class="studio"><div style="min-width:0">${reels.length ? `<div class="vgrid">${reels.map(vCard).join('')}</div>` : vEmpty('Aucun reel pour l’instant', 'Chaque lundi, Claude parcourt les comptes et hashtags surveillés, range ici les reels qui ont explosé et en tire tes scripts.', `<button class="btn primary" data-act="vNew" data-type="reel">${ic('plus')} Ajouter un reel</button>`)}</div><div class="side-col">${vSide('accounts')}${vSide('hashtags')}</div></div>`;
     else if (tab === 'pubs') body = `<div class="studio"><div style="min-width:0">${pubs.length ? `<div class="vgrid">${pubs.map(vCard).join('')}</div>` : vEmpty('Aucune pub pour l’instant', 'Chaque lundi, Claude parcourt la Bibliothèque publicitaire de Meta avec les mots-clés à droite.', `<button class="btn primary" data-act="vNew" data-type="pub">${ic('plus')} Ajouter une pub</button>`)}</div><div class="side-col">${vSide('keywords')}</div></div>`;
+    else if (tab === 'weeks') body = vWeeks(reels, pubs);
     else body = vHome(reels, pubs, todo);
     return `
       <div class="page-head"><div><h1>Veille</h1><div class="sub">Ce qui explose dans ta niche, pourquoi, et comment l’adapter.</div></div>
@@ -75,6 +76,25 @@ App.views.veille = {
       ${body}`;
   },
 };
+
+/* Résultats rangés par semaine de repérage, la plus récente en haut ; un script suit l'élément qui l'a inspiré */
+const vWeek = v => D.weekStart(v.seen || D.iso(new Date(v.createdAt || Date.now())));
+function vWeeks(reels, pubs) {
+  const weeks = new Map(), at = w => { if (!weeks.has(w)) weeks.set(w, { reels: [], pubs: [], scripts: [] }); return weeks.get(w); };
+  reels.forEach(v => at(vWeek(v)).reels.push(v));
+  pubs.forEach(v => at(vWeek(v)).pubs.push(v));
+  App.list('scripts', s => s.veilleId).forEach(s => { const v = App.get('veille', s.veilleId); at(vWeek(v && !v.deletedAt ? v : { createdAt: s.createdAt })).scripts.push(s); });
+  if (!weeks.size) return vEmpty('Aucune veille pour l’instant', 'Chaque lundi, les résultats de la semaine se rangent ici : reels, pubs et scripts.');
+  const now = D.weekStart(D.today()), part = (t, html) => `<h3 class="vw-h">${t}</h3>${html}`;
+  return [...weeks.keys()].sort().reverse().map(w => {
+    const g = weeks.get(w);
+    const sum = [g.reels.length && plural(g.reels.length, 'reel'), g.pubs.length && plural(g.pubs.length, 'pub'), g.scripts.length && plural(g.scripts.length, 'script')].filter(Boolean).join(' · ');
+    return `<section class="sgroup vweek"><h2>${esc(D.weekLabel(w))}${w === now ? ' <em>cette semaine</em>' : ''}<span>${sum}</span></h2>
+      ${g.scripts.length ? part('Scripts écrits', `<div class="slist">${g.scripts.map(App.scriptRow).join('')}</div>`) : ''}
+      ${g.reels.length ? part('Reels gagnants', `<div class="vgrid">${g.reels.map(vCard).join('')}</div>`) : ''}
+      ${g.pubs.length ? part('Pubs', `<div class="vgrid">${g.pubs.map(vCard).join('')}</div>`) : ''}</section>`;
+  }).join('');
+}
 
 function vHome(reels, pubs, todo) {
   const mine = myTop(), done = reels.filter(isAnalysed), hooks = done.filter(v => v.hook).slice(0, 6);
@@ -88,7 +108,7 @@ function vHome(reels, pubs, todo) {
       ${kpi('Reels repérés', reels.length, todo ? `${todo} à analyser` : reels.length ? 'tous analysés' : '')}
       ${kpi('Durée moyenne des gagnants', avgDur ? avgDur + ' s' : '—', avgDur ? `sur ${plural(durs.length, 'reel')}` : '')}
       ${kpi('Pubs qui tournent 3 mois et +', longAds, pubs.length ? `sur ${plural(pubs.length, 'pub')}` : '')}
-      ${kpi('Scripts inspirés', scripts, '')}
+      <button type="button" class="card kpi kpi-link" data-act="vScripts"><div class="label">Scripts inspirés</div><div class="value">${scripts}</div><div class="delta link-more">Voir les scripts ${ic('right')}</div></button>
     </div>
     <div class="grid g2" style="align-items:start">
       <div class="card"><div class="card-head"><h3>Ce qui marche dans ta niche</h3><a href="javascript:void 0" class="link-more" data-act="vTab" data-v="reels">Tous les reels</a></div>
@@ -162,6 +182,8 @@ App.act.vAskCancel = el => {
   const v = App.get('veille', el.dataset.id); if (!v) return;
   delete v.scriptAsk; App.put('veille', v);
 };
+/* Ouvre Scripts vidéo, filtré sur ceux écrits à partir de la veille */
+App.act.vScripts = () => { App.state.sf = { q: '', status: '', category: '', network: '', month: '', origin: 'veille' }; location.hash = '#/scripts'; };
 App.act.vTab = el => { App.state.vt = el.dataset.v; App.render(); };
 App.act.vNew = el => App.quickCreate(el.dataset.type === 'pub' ? 'veillePub' : 'veilleReel');
 App.act.vWatchRm = el => {

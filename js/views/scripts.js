@@ -1,6 +1,6 @@
 /* Bibliothèque de scripts vidéo : liste aérée, rangée par mois, et page dédiée de chaque script */
 'use strict';
-App.state.sf = { q: '', status: '', category: '', network: '', month: '' };
+App.state.sf = { q: '', status: '', category: '', network: '', month: '', origin: '' };
 
 /* Mois d'un script : celui de sa publication liée, sinon le mois choisi dans sa fiche */
 App.scriptMonth = s => { const p = App.list('posts', x => x.scriptId === s.id && x.date).sort((a, b) => a.date.localeCompare(b.date))[0]; return p ? p.date.slice(0, 7) : (s.month || ''); };
@@ -9,11 +9,20 @@ const postDate = s => (App.list('posts', x => x.scriptId === s.id && x.date).map
 App.monthOpts = months => [...new Set(months.filter(Boolean))].sort().map(m => ({ id: m, label: App.cap(D.month(m + '-01')) }));
 const dayBadge = d => d ? `<span class="dbadge"><b>${D.parse(d).getDate()}</b><span>${esc(D.fmt(d, { month: 'short' }).replace('.', ''))}</span></span>` : `<span class="dbadge empty">${ic('script')}</span>`;
 
+/* Ligne de script (Scripts vidéo et Veille) */
+App.scriptRow = s => {
+  const st = App.status('script', s), cat = App.cat('script', s), p = scriptPost(s);
+  return `<div class="srow" data-act="edit" data-coll="scripts" data-id="${s.id}">
+    ${dayBadge(p && p.date)}
+    <div class="grow"><div class="srow-title">${App.cdot(s.companyId)} ${esc(s.title || 'Sans titre')}</div>${s.hook || s.concept ? `<div class="srow-sub">${esc(s.hook || s.concept)}</div>` : ''}</div>
+    <div class="srow-tags">${cat ? App.tag(cat).replace('class="tag"', 'class="tag cat"') : ''}${App.tag(st).replace('class="tag"', 'class="tag st"')}</div></div>`;
+};
+
 App.views.scripts = {
   render() {
     const f = App.state.sf, q = norm(f.q);
     const all = App.list('scripts');
-    const list = all.filter(s => (!f.status || s.status === f.status) && (!f.category || s.category === f.category) && (!f.network || s.network === f.network)
+    const list = all.filter(s => (!f.status || s.status === f.status) && (!f.category || s.category === f.category) && (!f.network || s.network === f.network) && (!f.origin || s.veilleId)
       && (!f.month || (f.month === 'none' ? !App.scriptMonth(s) : App.scriptMonth(s) === f.month))
       && (!q || [s.title, s.concept, s.hook, s.script, s.notes, s.cta].some(x => norm(x).includes(q))));
     const months = App.monthOpts(all.map(App.scriptMonth));
@@ -23,24 +32,17 @@ App.views.scripts = {
     const groups = new Map();
     list.forEach(s => { const m = App.scriptMonth(s) || 'none'; if (!groups.has(m)) groups.set(m, []); groups.get(m).push(s); });
     const keys = [...groups.keys()].sort((a, b) => (a === 'none') - (b === 'none') || a.localeCompare(b));
-    const row = s => {
-      const st = App.status('script', s), cat = App.cat('script', s), p = scriptPost(s);
-      return `<div class="srow" data-act="edit" data-coll="scripts" data-id="${s.id}">
-        ${dayBadge(p && p.date)}
-        <div class="grow"><div class="srow-title">${App.cdot(s.companyId)} ${esc(s.title || 'Sans titre')}</div>${s.hook || s.concept ? `<div class="srow-sub">${esc(s.hook || s.concept)}</div>` : ''}</div>
-        <div class="srow-tags">${cat ? App.tag(cat).replace('class="tag"', 'class="tag cat"') : ''}${App.tag(st).replace('class="tag"', 'class="tag st"')}</div></div>`;
-    };
-    const any = f.q || f.status || f.category || f.network || f.month;
+    const any = f.q || f.status || f.category || f.network || f.month || f.origin;
     return `
       <div class="page-head"><div><h1>Scripts vidéo</h1><div class="sub">Tes vidéos, mois par mois.</div></div>
         <button class="btn primary" data-act="newScript">${ic('plus')} Nouveau script</button></div>
       <div class="sf-bar">
         <input class="input" placeholder="Rechercher…" value="${esc(f.q)}" data-input="sfSearch" data-focuskey="sfSearch">
-        ${sel('month', months, 'Tous les mois')}${sel('status', App.statusList('script'), 'Statut')}${sel('category', App.catList('script'), 'Catégorie')}${sel('network', App.networkList(), 'Réseau')}
+        ${sel('month', months, 'Tous les mois')}${sel('status', App.statusList('script'), 'Statut')}${sel('category', App.catList('script'), 'Catégorie')}${sel('network', App.networkList(), 'Réseau')}${sel('origin', [{ id: 'veille', label: 'Inspirés de la veille' }], 'Toutes les origines')}
       </div>
       ${list.length ? keys.map(m => {
         const arr = groups.get(m).sort((a, b) => postDate(a).localeCompare(postDate(b)) || (a.title || '').localeCompare(b.title || ''));
-        return `<section class="sgroup"><h2>${m === 'none' ? 'Sans mois' : esc(App.cap(D.month(m + '-01')))}<span>${plural(arr.length, 'script')}</span></h2><div class="slist">${arr.map(row).join('')}</div></section>`;
+        return `<section class="sgroup"><h2>${m === 'none' ? 'Sans mois' : esc(App.cap(D.month(m + '-01')))}<span>${plural(arr.length, 'script')}</span></h2><div class="slist">${arr.map(App.scriptRow).join('')}</div></section>`;
       }).join('') : `<div class="empty-big"><h2>${any ? 'Aucun script ne correspond' : 'Aucun script pour l’instant'}</h2><p>Accroche, scènes, texte à l’écran, CTA : tout au même endroit.</p></div>`}`;
   },
 };
