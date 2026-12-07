@@ -77,7 +77,7 @@ App.views.veille = {
   },
 };
 
-/* Résultats rangés par semaine de repérage, la plus récente en haut ; un script suit l'élément qui l'a inspiré */
+/* Résultats d'une semaine de repérage, choisie en haut (la plus récente par défaut) ; un script suit l'élément qui l'a inspiré */
 const vWeek = v => D.weekStart(v.seen || D.iso(new Date(v.createdAt || Date.now())));
 function vWeeks(reels, pubs) {
   const weeks = new Map(), at = w => { if (!weeks.has(w)) weeks.set(w, { reels: [], pubs: [], scripts: [] }); return weeks.get(w); };
@@ -86,7 +86,13 @@ function vWeeks(reels, pubs) {
   App.list('scripts', s => s.veilleId).forEach(s => { const v = App.get('veille', s.veilleId); at(vWeek(v && !v.deletedAt ? v : { createdAt: s.createdAt })).scripts.push(s); });
   if (!weeks.size) return vEmpty('Aucune veille pour l’instant', 'Chaque lundi, les résultats de la semaine se rangent ici : reels, pubs et scripts.');
   const now = D.weekStart(D.today()), part = (t, html) => `<h3 class="vw-h">${t}</h3>${html}`;
-  return [...weeks.keys()].sort().reverse().map(w => {
+  const keys = [...weeks.keys()].sort().reverse(), cur = weeks.has(App.state.vw) ? App.state.vw : keys[0], i = keys.indexOf(cur);
+  const name = w => D.weekLabel(w) + (w.slice(0, 4) !== now.slice(0, 4) ? ' ' + w.slice(0, 4) : '') + (w === now ? ' (cette semaine)' : w === D.add(now, -7) ? ' (semaine dernière)' : '');
+  const arrow = (w, icon, label) => `<button class="btn icon ghost" data-act="vWeekGo" data-w="${w || ''}" title="${label}" aria-label="${label}" ${w ? '' : 'disabled'}>${ic(icon)}</button>`;
+  const picker = `<div class="vw-pick">${arrow(keys[i + 1], 'left', 'Semaine précédente')}
+    <select class="input" data-change="vWeekSet" aria-label="Choisir la semaine">${keys.map(w => `<option value="${w}" ${w === cur ? 'selected' : ''}>${esc(name(w))}</option>`).join('')}</select>
+    ${arrow(keys[i - 1], 'right', 'Semaine suivante')}</div>`;
+  return picker + [cur].map(w => {
     const g = weeks.get(w);
     const sum = [g.reels.length && plural(g.reels.length, 'reel'), g.pubs.length && plural(g.pubs.length, 'pub'), g.scripts.length && plural(g.scripts.length, 'script')].filter(Boolean).join(' · ');
     return `<section class="sgroup vweek"><h2>${esc(D.weekLabel(w))}${w === now ? ' <em>cette semaine</em>' : ''}<span>${sum}</span></h2>
@@ -184,6 +190,8 @@ App.act.vAskCancel = el => {
 };
 /* Ouvre Scripts vidéo, filtré sur ceux écrits à partir de la veille */
 App.act.vScripts = () => { App.state.sf = { q: '', status: '', category: '', network: '', month: '', origin: 'veille' }; location.hash = '#/scripts'; };
+App.act.vWeekSet = el => { App.state.vw = el.value; App.render(); };
+App.act.vWeekGo = el => { if (el.dataset.w) { App.state.vw = el.dataset.w; App.render(); } };
 App.act.vTab = el => { App.state.vt = el.dataset.v; App.render(); };
 App.act.vNew = el => App.quickCreate(el.dataset.type === 'pub' ? 'veillePub' : 'veilleReel');
 App.act.vWatchRm = el => {
