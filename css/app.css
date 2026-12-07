@@ -145,6 +145,14 @@ h3 { font-size: 16px; }
 .check:hover { border-color: var(--accent); }
 .check.on { background: var(--accent); border-color: var(--accent); }
 .check.on::after { content: ""; width: 8px; height: 4px; border-left: 1.8px solid var(--bg); border-bottom: 1.8px solid var(--bg); transform: rotate(-45deg) translate(1px, -1px); }
+.row.has-subs { align-items: flex-start; }
+.row.has-subs > .check { margin-top: 2px; }
+.row-subs { display: flex; flex-direction: column; align-items: flex-start; margin-top: 4px; }
+.row-sub { display: flex; align-items: flex-start; gap: 8px; max-width: 100%; padding: 5px 6px 5px 0; border: 0; background: none; font: inherit; font-size: 13.5px; line-height: 1.35; color: var(--ink); text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.row-sub .check { width: 15px; height: 15px; margin-top: 1px; }
+.row-sub .check.on::after { width: 6px; height: 3px; }
+.row-sub:hover .check { border-color: var(--accent); }
+.row-sub.on { color: var(--muted); text-decoration: line-through; }
 .event-mark { width: 18px; height: 18px; flex: none; border-radius: 5px; background: color-mix(in srgb, var(--c, var(--accent)) 38%, var(--surface)); display: grid; place-items: center; color: color-mix(in srgb, var(--c, var(--accent)) 30%, var(--ink)); }
 .event-mark svg { width: 12px; height: 12px; }
 .star { color: var(--line-2); }

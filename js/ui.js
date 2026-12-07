@@ -78,10 +78,12 @@ App.taskRow = (t, { showSched = true, hideProject = false } = {}) => {
   if (proj && !proj.deletedAt && !hideProject) meta.push(`${ic('folder', 'ico')} ${esc(proj.name)}`);
   if (App.subProgress(t)) meta.push(`☐ ${App.subProgress(t)}`);
   const focus = t.focus === today;
-  return `<div class="row ${done ? 'done' : ''}" draggable="true" data-drag="tasks|${t.id}">
+  const subs = done || App.isEvent(t) ? [] : t.subtasks || []; // cochables sur place tant que la tâche est ouverte
+  return `<div class="row ${done ? 'done' : ''} ${subs.length ? 'has-subs' : ''}" draggable="true" data-drag="tasks|${t.id}">
     ${App.isEvent(t) ? `<span class="event-mark" style="--c:${(cat || st).color}">${ic('clock')}</span>` : `<button class="check ${done ? 'on' : ''}" data-act="toggleTask" data-id="${t.id}" title="Marquer comme terminée"></button>`}
     <div class="grow"><div class="title" data-act="edit" data-coll="tasks" data-id="${t.id}">${esc(t.title || 'Sans titre')}</div>
-      ${meta.length ? `<div class="meta">${meta.join('<span>·</span>')}</div>` : ''}</div>
+      ${meta.length ? `<div class="meta">${meta.join('<span>·</span>')}</div>` : ''}
+      ${subs.length ? `<div class="row-subs">${subs.map((s, i) => `<button type="button" class="row-sub ${s.done ? 'on' : ''}" role="checkbox" aria-checked="${!!s.done}" data-act="toggleSub" data-id="${t.id}" data-i="${i}"><span class="check ${s.done ? 'on' : ''}"></span><span>${esc(s.title)}</span></button>`).join('')}</div>` : ''}</div>
     ${pr && pr.id === 'high' && !done ? App.tag(pr) : ''}
     ${cat ? App.tag(cat) : ''}
     ${st.id !== App.openStatus(t.companyId) && !done ? App.tag(st) : ''}
@@ -307,6 +309,7 @@ App.act.switchCompany = el => {
 };
 App.setCompany = id => { App.state.company = id; if (id !== 'all') { App.prefs.lastCompany = id; } App.persistState(); App.render(); };
 App.act.toggleTask = el => { const t = App.get('tasks', el.dataset.id); if (t) App.toggleTask(t); };
+App.act.toggleSub = el => { const t = App.get('tasks', el.dataset.id), s = t && (t.subtasks || [])[+el.dataset.i]; if (s) { s.done = !s.done; App.put('tasks', t); } };
 App.act.focusTask = el => { const t = App.get('tasks', el.dataset.id); if (!t) return; const td = D.today(); t.focus = t.focus === td ? null : td; App.put('tasks', t); };
 /* Projets, scripts et publications s'ouvrent sur leur propre page ; « Modifier » ouvre la fiche */
 App.PAGES = { projects: 'project', scripts: 'script', posts: 'post', stories: 'story', veille: 'veilleItem' };
