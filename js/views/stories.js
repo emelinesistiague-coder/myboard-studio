@@ -66,6 +66,7 @@ App.views.story = {
               ${f.sticker ? `<div class="frame-sticker">${esc(f.sticker)}</div>` : ''}
             </div></div>`).join('')}</div>`
         : `<div class="empty">Aucun écran pour l’instant. Clique sur « Modifier » pour construire la story écran par écran.</div>`}
+        ${(s.extraShots || []).length ? `<section class="doc-sec"><h3>Plans ajoutés au tournage</h3><div class="doc-text">${s.extraShots.map(x => '• ' + esc(x.text)).join('\n')}</div></section>` : ''}
         ${s.notes ? `<section class="doc-sec"><h3>Notes</h3><div class="doc-text">${esc(s.notes)}</div></section>` : ''}
         ${(s.files || []).length ? `<section class="doc-sec"><h3>Photos et vidéos</h3><a href="javascript:void 0" data-act="editForm" data-coll="stories" data-id="${s.id}">${plural(s.files.length, 'fichier')} · ouvrir</a></section>` : ''}
       </div>`;

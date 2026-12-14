@@ -37,6 +37,7 @@ const ICONS = {
   meal: '<path d="M7 3v7M4.5 3v4.5a2.5 2.5 0 0 0 5 0V3M7 10v11M17 21V3c-2.2 1.2-3.5 4-3.5 7.5V14H17"/>',
   story: '<circle cx="12" cy="12" r="9" stroke-dasharray="4 2.2"/><circle cx="12" cy="12" r="4.5"/>',
   eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  camera: '<path d="M3 8a2 2 0 0 1 2-2h2l1.5-2h7L17 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/>',
   gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v9h14v-9M12 8v13M12 8S10 3 7.5 4.5 9 8 12 8zm0 0s2-5 4.5-3.5S15 8 12 8z"/>',
 };
 const ic = (n, cls = 'ico') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
@@ -48,6 +49,7 @@ App.NAV = [
   ['agenda', 'Tâches & agenda', 'cal'],
   ['content', 'Réseaux sociaux', 'film'],
   ['scripts', 'Scripts vidéo', 'script'],
+  ['tournage', 'Tournage', 'camera'],
   ['veille', 'Veille', 'eye'],
   ['ideas', 'Pense-bête', 'bulb'],
   ['funnels', 'Tunnels de vente', 'funnel'],

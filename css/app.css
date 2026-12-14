@@ -1035,3 +1035,40 @@ body.tg-dragging, body.tg-dragging * { cursor: grabbing !important; }
 .v-ask-dot { flex: none; width: 10px; height: 10px; margin-top: 6px; border-radius: 50%; background: #bba4ef; animation: vAskPulse 1.6s ease-in-out infinite; }
 .v-ask-act { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 @keyframes vAskPulse { 50% { opacity: .35; transform: scale(.8); } }
+
+/* ---------- Tournage : plans à filmer du mois ---------- */
+.tg-month { display: flex; align-items: center; gap: 6px; }
+.tg-month b { min-width: 140px; text-align: center; }
+.tg-sum, .tg-bar, .tg-list { max-width: 920px; }
+.tg-sum { padding: 16px 18px; margin-bottom: 18px; display: grid; gap: 8px; }
+.tg-sum-n { font-size: 15px; color: var(--ink-2); }
+.tg-sum-n b { font-size: 22px; color: var(--ink); }
+.tg-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 22px; }
+.tg-list { display: grid; gap: 16px; }
+.tg-card { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow), inset 3px 0 0 var(--tc, var(--line)); padding: 6px 10px 10px; }
+.tg-card.is-video { --tc: #94c4ef; }
+.tg-card.is-story { --tc: #bba4ef; }
+.tg-card.is-story .dbadge { border-radius: 50%; }
+.tg-card .dbadge { background: color-mix(in srgb, var(--tc) 22%, var(--surface)); color: var(--ink); }
+.tg-head { display: flex; align-items: center; gap: 14px; padding: 10px 8px; border-radius: 12px; cursor: pointer; }
+.tg-head:hover { background: var(--surface-2); }
+.tg-head .grow { flex: 1; min-width: 0; }
+.tg-kind { font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 2px; }
+.tg-sub { color: var(--muted); font-size: 13px; margin-top: 3px; font-style: italic; }
+.tg-count { flex: none; font-size: 13px; font-weight: 600; color: var(--ink-2); background: var(--surface-2); border-radius: 99px; padding: 3px 10px; }
+.tg-count.ok { background: color-mix(in srgb, var(--ok) 16%, var(--surface)); color: var(--ok); }
+.tg-shots { border-top: 1px solid var(--line); margin: 4px 8px 0; padding-top: 6px; }
+.tg-shot { display: flex; align-items: flex-start; gap: 12px; padding: 8px 0; }
+.tg-shot .check { margin-top: 1px; }
+.tg-shot .grow { flex: 1; min-width: 0; font-size: 14px; line-height: 1.45; cursor: pointer; }
+.tg-shot.on .grow { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line-2); }
+.tg-time { display: inline-block; font-size: 11.5px; color: var(--ink-2); background: var(--surface-2); border-radius: 6px; padding: 1px 7px; margin-right: 8px; vertical-align: 1px; text-decoration: none; }
+.tg-time.tg-new { background: var(--accent-soft); color: var(--accent); }
+.tg-shot .iconbtn { margin-top: -4px; }
+.tg-none { padding: 6px 0 2px; }
+.tg-addbtn { border: 0; background: transparent; color: var(--accent); cursor: pointer; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; padding: 8px 0 2px; }
+.tg-addbtn .ico { width: 15px; height: 15px; }
+.tg-add { display: flex; gap: 8px; padding-top: 6px; }
+.tg-add .input { flex: 1; }
+.tg-card.full .tg-head .srow-title { color: var(--ink-2); }
+@media (max-width: 640px) { .tg-month b { min-width: 0; } .tg-head { gap: 10px; } }

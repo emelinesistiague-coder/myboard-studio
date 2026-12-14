@@ -64,7 +64,7 @@ App.views.script = {
         <div class="doc-actions"><button class="btn" data-act="editForm" data-coll="scripts" data-id="${s.id}">Modifier</button>
           ${p ? `<button class="btn ghost" data-act="edit" data-coll="posts" data-id="${p.id}">${ic('film')} Voir la vidéo</button>` : `<button class="btn ghost" data-act="scriptMakePost" data-id="${s.id}">${ic('film')} Créer la publication</button>`}</div>
         ${s.hook ? `<blockquote class="doc-hook">${esc(s.hook)}</blockquote>` : ''}
-        ${sec('Concept', s.concept)}${sec('Objectif', s.objective)}${sec('Script', s.script)}${sec('Déroulement des scènes', s.scenes)}${sec('Texte à l’écran', s.onScreen)}${sec('Appel à l’action', s.cta)}${sec('Notes', s.notes)}
+        ${sec('Concept', s.concept)}${sec('Objectif', s.objective)}${sec('Script', s.script)}${sec('Déroulement des scènes', s.scenes)}${(s.extraShots || []).length ? `<section class="doc-sec"><h3>Plans ajoutés au tournage</h3><div class="doc-text">${s.extraShots.map(x => '• ' + esc(x.text)).join('\n')}</div></section>` : ''}${sec('Texte à l’écran', s.onScreen)}${sec('Appel à l’action', s.cta)}${sec('Notes', s.notes)}
         ${(s.files || []).length ? `<section class="doc-sec"><h3>Fichiers joints</h3><a href="javascript:void 0" data-act="editForm" data-coll="scripts" data-id="${s.id}">${plural(s.files.length, 'fichier')} · ouvrir</a></section>` : ''}
         ${empty ? `<div class="empty">Ce script est encore vide. Clique sur « Modifier » pour l’écrire.</div>` : ''}
       </div>`;
